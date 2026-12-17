@@ -20,8 +20,6 @@ internal data class AppEntry(val id:String, val title:String, val pkg:String="",
     val statusKey get()=AppInstance.packageKey(id,pkg)
     val section get()=sort.firstOrNull()?.takeIf{it in 'A'..'Z'}?.toString()?:"#"
 }
-internal val colors=intArrayOf(0xff0098df.toInt(),0xff009c82.toInt(),0xff65a913.toInt(),0xffed7111.toInt(),0xffdf1568.toInt(),0xff8351c8.toInt(),0xffd5362d.toInt(),0xff0071c5.toInt(),0xff00a6ba.toInt(),0xffaa00b9.toInt(),0xffa18b58.toInt(),0xff687a83.toInt())
-internal val colorNames=listOf("青蓝","湖绿","草绿","橘橙","玫红","紫罗兰","朱红","深蓝","青色","洋红","沙金","钢灰")
 internal val builtins=listOf(
  AppEntry("phone","电话",sort="DIANHUA",icon=R.drawable.g_phone),
  AppEntry("sms","消息",sort="XIAOXI",icon=R.drawable.g_sms),
@@ -171,9 +169,11 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
             return a.getDrawable(shortcut.icon)
         return entry?.let{icon(it,true)} ?: shortcut?.let{a.getDrawable(it.icon)}
     }
-    fun icon(entry:AppEntry,tile:Boolean=false):Drawable?{
+    fun defaultSymbol(id:String)=builtinMap[id]?.let{a.getDrawable(it.icon)}
+    fun icon(entry:AppEntry,tile:Boolean=false):Drawable? = appIcon(entry,tile,iconChoice(entry))
+    fun appIcon(entry:AppEntry,tile:Boolean,choice:String?):Drawable?{
         if(entry.icon!=0)return tileIcon(entry.id)
-        val glyph=IconLibrary.resolve(entry.pkg,iconChoice(entry),automaticIcons)
+        val glyph=IconLibrary.resolve(entry.pkg,choice,automaticIcons)
         return glyph?.let{a.getDrawable(glyphResource(it.key))} ?: originalIcon(entry,tile)
     }
     fun originalIcon(entry:AppEntry,tile:Boolean=false):Drawable?{

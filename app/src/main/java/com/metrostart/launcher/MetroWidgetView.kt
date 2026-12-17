@@ -121,7 +121,11 @@ internal class MetroWidgetView(private val home: HomeActivity) : AppWidgetHostVi
         fun style(view: View, depth: Int, onTile: Boolean) {
             if (view.visibility == GONE || depth > 8) return
             val marked = view.id == android.R.id.background
-            if (marked || view === root || (view is ViewGroup && view.width >= root.width * .80f)) {
+            // A full-width action can encode its state in its background alone.
+            // Never strip that drawable just because the control fills a row.
+            val control = (view.isClickable || view.isLongClickable) &&
+                (view !is ViewGroup || view.width < root.width || view.height < root.height)
+            if (!control && (marked || view === root || (view is ViewGroup && view.width >= root.width * .80f))) {
                 clearBackground(view.background)
                 if (marked && view is ImageView) clearBackground(view.drawable)
             }

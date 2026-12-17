@@ -41,8 +41,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     internal var rules = TileRules { it }
     internal var canGroup: (String) -> Boolean = { Tile(it).appTile }
     internal fun owner(id: String) = rules.owner(tiles, id)
-    private fun configurable(tile: Tile) = tile.id == "weather" ||
-        tile.folder || tile.stack || canGroup(tile.id)
+    private fun configurable(tile: Tile) = tile.id.isNotBlank()
     var onApps: () -> Unit = {}
     var onSettings: () -> Unit = {}
     var onEdit: (Boolean) -> Unit = {}
@@ -105,7 +104,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         setBackgroundColor(palette.panel)
         visibility = GONE
     }
-    private fun tool(name: String, symbol: String, action: () -> Unit): View {
+    private fun tool(name: String, symbol: String, action: () -> Unit): LinearLayout {
         val box = LinearLayout(context).apply {
             gravity = Gravity.CENTER
             contentDescription = name
@@ -115,7 +114,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             addView(TextView(context).apply {
                 text = name
                 textSize = 15f
-                setTextColor(if (symbol == "done") Color.WHITE else palette.foreground)
+                setTextColor(if (symbol == "done") home.accentText else palette.foreground)
                 setPadding(dp(5), 0, 0, 0)
                 isSingleLine = true
             })
@@ -142,8 +141,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         layoutDirection = LAYOUT_DIRECTION_LTR
         scroll.setOnScrollChangeListener { _, _, _, _, _ ->
             if (editing) grid.invalidate()
-            if (cutout != null) holders.values.forEach {
-                if (it.top < scroll.scrollY + scroll.height && it.bottom > scroll.scrollY) it.invalidate()
+            if (home.wallVisible) holders.values.forEach {
+                if (it.top < scroll.scrollY + scroll.height && it.bottom > scroll.scrollY) {
+                    if (cutout != null) it.invalidate()
+                    val child = it.getChildAt(0)
+                    val face = if (child is StackFace) child.current else child as? TileFace
+                    if (face?.key == "people") face.invalidate()
+                }
             }
         }
         scroll.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -183,7 +187,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         return tiles.mapNotNull { tile ->
             val view = holders[tile.id] ?: return@mapNotNull null
             if (view.bottom <= top || view.top >= bottom || view.width <= 0) return@mapNotNull null
-            TileMotion.Target(view, TileWave.Corner(tile.x, tile.y))
+            val key = (view.getChildAt(0) as? StackFace)?.key ?: tile.id
+            TileMotion.Target(view, TileWave.Cell(tile.x, tile.y, tile.cols, tile.rows), key)
         }
     }
 
@@ -193,8 +198,21 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         if (id.isBlank()) return
         val existing = owner(id)
         if (existing == null) commit(TileGrid.normalize(tiles + Tile(id, size)))
+        // A provider may require a tap to complete setup. Never consume that
+        // first tap just to leave the editor after adding an Android widget.
+        if (id.startsWith("widget:")) {
+            finishEdit()
+            revealSelection(id)
+            return
+        }
         edit(existing?.id ?: id)
         revealSelection()
+    }
+
+    internal fun fitWidget(tile: Tile, size: String) {
+        if (!tile.id.startsWith("widget:") || tile !in tiles) return
+        commit(TileGrid.place(tiles, tile.copy(size = size)))
+        revealSelection(tile.id)
     }
 
     /** All additions form a single undo step. Already occupied coordinates are preserved. */
@@ -230,7 +248,9 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     fun top() { scroll.scrollTo(0, 0) }
 
+    private var shake = false
     fun edit(id: String? = null) {
+        shake = home.prefs.getBoolean("editShake",true) && !home.reducedMotion()
         val entering = !editing
         editing = true
         selected = id?.takeIf { holders.containsKey(it) }
@@ -347,9 +367,9 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         else revealSelection()
     }
 
-    private fun revealSelection() {
+    private fun revealSelection(widgetId: String? = null) {
         grid.post {
-            val t = tiles.find { it.id == selected } ?: return@post
+            val t = tiles.find { it.id == (widgetId ?: selected) } ?: return@post
             val y = grid.row(t.y)
             val end = grid.row(t.end) + dp(10)
             val limit = scroll.height - if (editing) tools.height else 0
@@ -368,6 +388,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         }
         configure.visibility = if (selected?.let { holders[it]?.tile }?.let(::configurable) == true) VISIBLE else GONE
         done.setBackgroundColor(accent)
+        (done.getChildAt(1) as TextView).setTextColor(home.accentText)
+        done.getChildAt(0).invalidate()
         grid.updateControls()
         for (holder in holders.values) {
             val chosen = holder.tile.id == selected
@@ -385,6 +407,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
             holder.scaleX = size
             holder.scaleY = size
+            holder.invalidate()
             holder.translationZ = if (chosen) dp(4).toFloat() else 0f
         }
         grid.invalidate()
@@ -454,7 +477,19 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             if ((getChildAt(0) as? StackFace)?.turning != true) drawCutout(canvas)
             // Widget content is provided by another app. Paint the same tile underneath it.
             if (widget) canvas.drawColor(home.tileColor(accent))
+            // Only the face moves. Wallpaper, edit handles and hit areas stay anchored.
+            val wiggle = editing && shake && !widget && drag == null && sizing == null &&
+                tile.id != selected && windowVisibility == VISIBLE && hasWindowFocus()
+            if (wiggle) {
+                val angle = (android.os.SystemClock.uptimeMillis() % 480L) * Math.PI / 240 + (tile.id.hashCode() and 7)
+                canvas.save()
+                canvas.rotate((kotlin.math.sin(angle) * .88).toFloat(), width / 2f, height / 2f)
+            }
             super.dispatchDraw(canvas)
+            if (wiggle) {
+                canvas.restore()
+                postInvalidateOnAnimation()
+            }
             // The touch tint ends before the shared 3D transition takes over.
             if (tracking && !editing && !held && !swiping && musicPress == null) canvas.drawColor(0x19000000)
         }
@@ -770,7 +805,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         )
         // Test the original tile under the finger, independent of reflow translations.
         val hover = if (outside || !d.source.appTile || !canGroup(d.source.id)) null else tiles.firstOrNull { t ->
-            if (!t.accepts(d.source) || !configurable(t)) return@firstOrNull false
+            if (!t.accepts(d.source) || (!t.folder && !canGroup(t.id))) return@firstOrNull false
             val v = holders[t.id] ?: return@firstOrNull false
             val dx = x - location[0] - v.left - v.width / 2f
             val dy = y - location[1] + scroll.scrollY - v.top - v.height / 2f
@@ -929,10 +964,11 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
-            margin = (w * (10f / 390f)).roundToInt()
-            gap = (w * (7f / 390f)).roundToInt()
+            val metrics = GridMetrics(w)
+            margin = metrics.margin
+            gap = metrics.gap
             topInset = dp(12)
-            step = max(1f, (w - 2 * margin + gap) / TileGrid.COLUMNS.toFloat())
+            step = metrics.step
             val shown = visibleLayout
             val occupied = shown.maxOfOrNull { it.end } ?: 0
             rowCount = if (editing) max(occupied + 5, ceil(this@Board.height / step).toInt() + 3) else occupied
@@ -1089,7 +1125,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             c.scale(factor, factor)
             c.translate(-12f, -12f)
             ink.color = when {
-                symbol == "done" -> Color.WHITE
+                symbol == "done" -> home.accentText
                 isPressed -> accent
                 else -> palette.foreground
             }

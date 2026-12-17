@@ -6,9 +6,9 @@ cd "$(dirname "$0")"
 src=app/src/main/java/com/metrostart/launcher
 mkdir -p build
 "$KOTLIN_HOME/bin/kotlinc" \
-    "$src"/{EdgeSwipe,BarTransaction,NavigationOption,DeviceGuide,HomeStatus,BackgroundMode}.kt \
-    "$src"/{AppInstance,IconLibrary,GlyphData,TileGrid,TileRules,StackCube}.kt \
-    "$src"/{Badges,MusicRow,PlaybackRouting,TileWave,WeatherData,WeatherCities}.kt \
+    "$src"/{EdgeSwipe,BarTransaction,NavigationOption,DeviceGuide,HomeStatus,BackgroundMode,AccentColors}.kt \
+    "$src"/{AppInstance,IconLibrary,GlyphData,TileGrid,PeopleGrid,FrostBlur,GridMetrics,TileRules,StackCube}.kt \
+    "$src"/{Badges,MusicRow,PlaybackRouting,TileWave,WeatherData,WeatherCities,WidgetIndex}.kt \
     tests/*.kt -include-runtime -d build/tests.jar
 for test in tests/*.kt; do
     java -cp build/tests.jar "com.metrostart.launcher.$(basename "$test" .kt)Kt"

@@ -2,7 +2,6 @@ package com.metrostart.launcher
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
@@ -216,7 +215,7 @@ private class WeatherPanel(val home: HomeActivity, title: String) {
         pad(0, 8)
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    private val submit = home.label("", 17, Color.WHITE).apply {
+    private val submit = home.label("", 17, home.accentText).apply {
         gravity = Gravity.CENTER
         setBackgroundColor(home.accent)
     }
@@ -274,7 +273,7 @@ private class WeatherPanel(val home: HomeActivity, title: String) {
             if (view !== actions) enable(view)
         }
         submit.isEnabled = !yes
-        submit.setTextColor(if (yes) home.palette.muted else Color.WHITE)
+        submit.setTextColor(if (yes) home.palette.muted else home.accentText)
         submit.setBackgroundColor(if (yes) home.palette.panel else home.accent)
     }
 

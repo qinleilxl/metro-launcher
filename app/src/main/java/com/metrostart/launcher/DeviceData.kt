@@ -3,20 +3,16 @@ package com.metrostart.launcher
 import android.Manifest.permission.READ_CALENDAR
 import android.Manifest.permission.READ_CONTACTS
 import android.app.AlertDialog
-import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Instances
-import android.provider.ContactsContract
 import android.provider.ContactsContract.Contacts
 import android.provider.Settings
 import java.time.Instant
@@ -27,7 +23,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Personal-profile tile sources. Only the two opt-in switches are persisted. */
+/** Personal-profile tile sources. Only settings are persisted. */
 internal class DeviceData(val home: HomeActivity) {
     private val ui = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -36,17 +32,56 @@ internal class DeviceData(val home: HomeActivity) {
     private var closed = false
 
     private val photos = Source(740, READ_CONTACTS, "use.contactPhotos", Contacts.CONTENT_URI,
-        emptyList<Bitmap>(), ::readAvatars)
+        PeopleContent()) { signal ->
+        PeopleReader(resolver, signal, home.prefs.getBoolean("peopleFavorites", false), useInitials).read()
+    }
     private val calendar = Source<Event?>(741, READ_CALENDAR, "use.calendarEvents", CalendarContract.CONTENT_URI,
         null, ::readEvent)
 
-    val avatars: List<Bitmap> get() = photos.value
+    val avatars: PeopleContent get() = photos.value
+    // Older versions promised photo-only access. Do not silently start reading names.
+    val useInitials get() = home.prefs.getBoolean("peopleInitials", false)
+    fun setInitials(on: Boolean) {
+        home.prefs.edit().putBoolean("peopleInitials", on).apply()
+        if (photos.enabled() && photos.granted()) reloadAvatars()
+        else if (on) manageContacts()
+    }
+
+    fun peopleStatus(): String {
+        val data = avatars
+        val favorites = home.prefs.getBoolean("peopleFavorites", false)
+        return when {
+            !photos.granted() -> "未获通讯录权限 · 点此授权"
+            !photos.enabled() -> "已授权，头像未开启 · 点此开启"
+            photos.loading && data.size == 0 -> "正在读取联系人头像…"
+            photos.failed -> "读取失败 · 点此重试或检查权限"
+            !data.hasContacts -> if (favorites) "没有收藏联系人 · 可关闭收藏筛选" else "未读到联系人 · 检查系统授权范围"
+            data.namesFailed -> "${data.photos.size} 张照片 · 首字读取失败"
+            data.photos.isEmpty() && data.unreadable -> "照片读取失败 · ${data.initials.size} 个首字"
+            data.photos.isEmpty() && data.initials.isNotEmpty() -> "未读到照片 · ${data.initials.size} 个首字"
+            data.photos.isEmpty() && useInitials -> "未读到照片或有效名字 · 点此重试"
+            data.photos.isEmpty() -> if (favorites) "收藏中没有照片 · 可关闭筛选" else "未读到照片 · 可开启名字首字"
+            data.initials.isNotEmpty() -> "${data.photos.size} 张照片 · ${data.initials.size} 个首字"
+            else -> "已读取 ${data.photos.size} 张照片"
+        }
+    }
     private val event: Event? get() = calendar.value?.takeIf { it.until > System.currentTimeMillis() }
     val eventTitle: String get() = event?.title.orEmpty()
     val eventTime: String get() = event?.label.orEmpty()
 
-    fun manageContacts() = photos.manage("人脉头像",
-        "开启后，Metro 会读取手机通讯录中最多 12 位联系人的头像，在人脉磁贴上展示。不读取姓名或号码。")
+    fun reloadAvatars() {
+        if (closed) return
+        photos.stop()
+        if (active) photos.refresh()
+    }
+
+    fun manageContacts() {
+        val detail = if (useInitials) "空位用其他联系人的名字首字补齐，仅在内存中保留首字。"
+            else "当前只显示照片。可在人脉磁贴的「内容」中开启名字首字。"
+        photos.manage("人脉头像", "在磁贴上展示本机通讯录中最多 12 位联系人，优先显示照片。" +
+            detail + "仅显示收藏联系人时，其他联系人不会出现在磁贴上。联系人搜索需单独开启。",
+            if (photos.enabled() && photos.granted()) ::reloadAvatars else null)
+    }
     fun manageCalendar() = calendar.manage("日历日程",
         "开启后，Metro 会在宽日历磁贴上显示手机可见日历中正在进行或未来 30 天内最近一项日程的标题和时间。")
 
@@ -100,9 +135,12 @@ internal class DeviceData(val home: HomeActivity) {
         }
 
         fun granted() = home.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-        private fun enabled() = home.prefs.getBoolean(key, false)
+        fun enabled() = home.prefs.getBoolean(key, false)
+        val loading get() = signal != null
+        var failed = false
+            private set
 
-        fun manage(title: String, detail: String) {
+        fun manage(title: String, detail: String, refreshNow: (() -> Unit)? = null) {
             val on = enabled() && granted()
             AlertDialog.Builder(home)
                 .setTitle(title + if (on) " · 已开启" else " · 已关闭")
@@ -117,7 +155,10 @@ internal class DeviceData(val home: HomeActivity) {
                     home.external(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", home.packageName, null)))
                 }
-                .setNegativeButton("取消", null)
+                .apply {
+                    if (refreshNow == null) setNegativeButton("取消", null)
+                    else setNegativeButton("重新读取") { _, _ -> refreshNow() }
+                }
                 .show()
         }
 
@@ -133,10 +174,10 @@ internal class DeviceData(val home: HomeActivity) {
             signal = null
             if (observing) runCatching { resolver.unregisterContentObserver(observer) }
             observing = false
-            if (value != empty) {
-                value = empty
-                if (!closed) home.invalidateFaces()
-            }
+            val changed = value != empty || failed
+            failed = false
+            value = empty
+            if (!closed && (changed || code == 740)) home.invalidateFaces()
         }
 
         fun refresh() {
@@ -153,9 +194,11 @@ internal class DeviceData(val home: HomeActivity) {
             signal?.cancel()
             val job = CancellationSignal()
             signal = job
+            if (code == 740 && value == empty) home.invalidateFaces()
             worker.execute {
                 if (job.isCanceled) return@execute
-                val result = runCatching { read(job) }.getOrDefault(empty)
+                val attempt = runCatching { read(job) }
+                val result = attempt.getOrDefault(empty)
                 ui.post {
                     if (signal !== job || !active || closed) return@post
                     signal = null
@@ -163,6 +206,7 @@ internal class DeviceData(val home: HomeActivity) {
                         stop()
                         return@post
                     }
+                    failed = attempt.isFailure
                     value = result
                     home.invalidateFaces()
                     if (code == 741) {
@@ -175,26 +219,6 @@ internal class DeviceData(val home: HomeActivity) {
                 }
             }
         }
-    }
-
-    private fun readAvatars(signal: CancellationSignal): List<Bitmap> {
-        val images = ArrayList<Bitmap>(12)
-        val where = "${Contacts.PHOTO_ID} IS NOT NULL AND ${Contacts.IN_VISIBLE_GROUP}=1"
-        val contacts = Contacts.CONTENT_URI.buildUpon()
-            .appendQueryParameter(ContactsContract.LIMIT_PARAM_KEY, "12").build()
-        resolver.query(contacts, arrayOf(Contacts.PHOTO_THUMBNAIL_URI), where, null,
-            "${Contacts.STARRED} DESC, ${Contacts._ID} ASC", signal)?.use { cursor ->
-            while (images.size < 12 && cursor.moveToNext()) {
-                signal.throwIfCanceled()
-                val uri = Uri.parse(cursor.getString(0) ?: continue)
-                if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority != ContactsContract.AUTHORITY) continue
-                val photo = runCatching {
-                    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                }.getOrNull() ?: continue
-                images.add(photo)
-            }
-        }
-        return images
     }
 
     private data class Event(val title: String, val label: String, val until: Long, val changeAt: Long)

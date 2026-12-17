@@ -4,89 +4,140 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private fun corner(x: Int, y: Int) = TileWave.Corner(x, y)
+private fun cell(x: Int, y: Int) = TileWave.Cell(x, y)
 
-fun main() {
-    // A sparse, manually rearranged viewport. Each tile supplies its top-left cell.
-    val positions = listOf(corner(4, 20), corner(0, 22), corner(0, 20), corner(2, 20), corner(4, 24))
+private fun order() {
+    val positions = listOf(cell(4,20),cell(0,22),cell(0,20),cell(2,20),cell(4,24))
     val entry = TileWave.plan(positions, false)
-    check(entry.map { it.index } == listOf(2, 1, 3, 0, 4))
-    check(entry.map { it.delay } == listOf(0L, 32L, 32L, 64L, 128L))
+    check(entry.map { it.index } == listOf(4,1,2,3,0))
+    check(entry.map { it.delay } == listOf(0L,12L,48L,60L,72L))
     val exit = TileWave.plan(positions, true)
-    check(exit.map { it.delay } == listOf(0L, 20L, 20L, 40L, 80L))
-    check(exit[1].progress(20f) == 0f && exit[1].progress(105f) == .5f)
-    for (leaving in listOf(false, true)) {
+    check(exit.map { it.index } == listOf(4,1,0,3,2))
+    check(exit.map { it.delay } == listOf(0L,40L,48L,56L,64L))
+    check(TileWave.plan(positions, false, 2) == entry)
+    check(TileWave.plan(positions, true, 90) == exit)
+    check(TileWave.plan(listOf(cell(1,2)),true,0).single().delay == 0L)
+
+    for (leaving in listOf(false,true)) {
         val stagger = TileWave.plan(positions, leaving)
-        // Scrolling the layout or changing insertion order cannot change the wave.
         check(TileWave.plan(positions.map { it.copy(row = it.row - 20) }, leaving) == stagger)
         val reversed = TileWave.plan(positions.reversed(), leaving)
         check(reversed.associate { positions[positions.lastIndex - it.index] to it.delay } ==
             stagger.associate { positions[it.index] to it.delay })
-        val tied = listOf(corner(2, 5), corner(0, 7), corner(4, 3))
-        check(TileWave.plan(tied, leaving).all { it.delay == 0L })
-        val vertical = listOf(corner(4, 9), corner(4, 8), corner(4, 11))
-        val horizontal = listOf(corner(1, 9), corner(0, 9), corner(3, 9))
-        check(TileWave.plan(vertical, leaving) == TileWave.plan(horizontal, leaving))
+        val tied = listOf(cell(0,5),cell(3,if (leaving) 4 else 6))
+        check(TileWave.plan(tied,leaving).all { it.delay == 0L })
+        // The lower center of a tall widget leads its short neighbor.
+        val mixed = listOf(cell(2,0), TileWave.Cell(0,0,2,4))
+        check(TileWave.plan(mixed,leaving).first().index == 1)
         for (count in 0..96) {
-            val tiles = List(count) { corner(it % 6, it / 6) }
-            val turns = TileWave.plan(tiles, leaving)
-            check(turns.map { it.index }.sorted() == tiles.indices.toList())
+            val cells = List(count) { cell(it % 6, it / 6) }
+            val turns = TileWave.plan(cells, leaving)
+            check(turns.map { it.index }.sorted() == cells.indices.toList())
             if (count == 0) continue
-            val maxDelay = if (leaving) 95L else 160L
-            val step = if (leaving) 10L else 16L
-            val duration = if (leaving) 170L else 390L
             check(turns.first().delay == 0L)
-            check(turns.last().delay == minOf(maxDelay, step * tiles.maxOf { it.column + it.row }))
-            check(turns.all { it.duration == duration })
-            val groups = turns.groupBy { tiles[it.index].column + tiles[it.index].row }
+            check(turns.last().delay <= if (leaving) 116L else 136L)
+            check(turns.all { it.duration == if (leaving) 164L else 268L })
+            check(turns.zipWithNext().all { (a,b) -> a.delay <= b.delay })
+            val groups = turns.groupBy { cells[it.index].rank(leaving) }
             check(groups.values.all { group -> group.all { it.delay == group.first().delay } })
-            val gaps = groups.values.map { it.first().delay }.zipWithNext { a,b -> b-a }
-            if (gaps.isNotEmpty()) check(gaps.min() > 0 && gaps.max() - gaps.min() <= 1)
-        }
-    }
-
-    // The waiting pose cannot spend the main flip behind the outgoing window.
-    check(TileWave.PREVIEW_LIMIT in 0f..0.3f)
-    check(TileWave.returnAlpha(0f) == 0f && TileWave.returnAlpha(1f) == 1f)
-    check(TileWave.returnAlpha(TileWave.PREVIEW_LIMIT) in .4f.. .5f)
-    for (n in 0..100) {
-        val pose = TileWave.PREVIEW_LIMIT * n / 100f
-        check(TileWave.returnFace(pose, 0f) == pose)
-        check(abs(TileWave.returnFace(pose, 1f) - 1f) < .00001f)
-        var previous = pose
-        for (step in 1..100) {
-            val f = TileWave.returnFace(pose, step / 100f)
-            check(f >= previous && f <= 1f)
-            check(TileWave.returnAlpha(f) >= TileWave.returnAlpha(previous) - 0.00001f)
-            previous = f
-        }
-    }
-
-    // Independently rotate and project 3D points with the CSS camera at the grid center.
-    for (panel in listOf(390,720,1080,1440)) for (span in 1..6) for (col in 0..6-span) {
-        val width = (panel-40f) * span/6
-        val left = 20 + (col * (panel-40)/6)
-        val cy = panel * .83f
-        val top = panel / 3
-        val projection = TileWave.Projection(panel,cy,left,top)
-        for (step in 0..20) {
-            val t = step / 20f
-            projection.setFace(t)
-            val m = projection.matrix
-            val angle = Math.toRadians(-80.0 * (1.0-t))
-            for (x in listOf(0f, width)) for (y in listOf(0f, 126f)) {
-                val z = -sin(angle) * x
-                val d = 850.0 * panel / 390
-                val projectedX = panel*.5 + (left + x*cos(angle) - panel*.5) * d/(d-z)
-                val projectedY = cy + (top + y - cy) * d/(d-z)
-                val denominator = m[6]*x + m[7]*y + m[8]
-                check(denominator > .5f)
-                val actualX = left + (m[0]*x + m[1]*y + m[2])/denominator
-                val actualY = top + (m[3]*x + m[4]*y + m[5])/denominator
-                check(abs(actualX-projectedX)<.001 && abs(actualY-projectedY)<.001)
-                if (x==0f || t==1f) check(actualX==left+x && actualY==top+y)
+            for (clicked in listOf(0, count/2, count-1)) {
+                val wave = TileWave.plan(cells,true,clicked)
+                val selected = wave.single { it.selected }
+                check(selected == wave.last() && selected.index == clicked)
+                check(wave.dropLast(1).all { it.delay + it.duration < selected.delay })
+                check(selected.delay + selected.duration <= 400L)
+                check(selected.progress(selected.delay.toFloat()) == 0f)
+                check(selected.progress(selected.delay + selected.duration / 2f) == .5f)
+                check(selected.progress((selected.delay + selected.duration).toFloat()) == 1f)
             }
         }
     }
-    println("PASS: top-left to bottom-right delays in both directions, sparse and scrolled grids, bounded preview, continuous return, left hinge, projection and rest.")
+}
+
+private fun projection() {
+    // Rotate independent 3D points. Both horizontal edges move, including
+    // the one that used to be fixed to the tile's left border.
+    for (panel in listOf(390,720,1080,1440,2048)) for (span in 1..6) for (col in 0..6-span) {
+        val width = (panel-40) * span/6
+        val left = 20 + col * (panel-40)/6
+        val cy = panel * .83f
+        val top = panel / 3
+        val projection = TileWave.Projection(panel,cy,left,top,width)
+        for (step in 0..40) {
+            val t = step / 40f
+            projection.setFace(t)
+            val m = projection.matrix
+            val angle = Math.toRadians(68.0 * (1.0-t))
+            val hinge = -.26 * panel
+            for (x in listOf(0f, width*.5f, width.toFloat())) for (y in listOf(0f,126f,970f)) {
+                val z = sin(angle) * (x-width*.5)
+                val d = 4.6 * panel
+                val worldX = hinge + (left + x - hinge) * cos(angle)
+                val projectedX = panel*.5 + (worldX - panel*.5) * d/(d-z)
+                val projectedY = cy + (top + y - cy) * d/(d-z)
+                val denominator = m[6]*x + m[7]*y + m[8]
+                check(denominator > .75f)
+                val actualX = left + (m[0]*x + m[1]*y + m[2])/denominator
+                val actualY = top + (m[3]*x + m[4]*y + m[5])/denominator
+                check(abs(actualX-projectedX)<.001 && abs(actualY-projectedY)<.001)
+                if (t==.5f) check(actualX < left+x)
+                if (t==1f) check(actualX==left+x && actualY==top+y)
+            }
+        }
+    }
+}
+
+private fun variants() {
+    val cells = listOf(cell(4, 8), cell(0, 6), cell(2, 7))
+    val flip = TileWave.plan(cells, true, 1, TileWave.Style.FLIP)
+    check(flip.single { it.selected }.index == 1)
+    check(flip.filterNot { it.selected }.all { it.delay == 0L && it.duration < flip[1].duration })
+    // A disappearing package cannot leave the whole grid blank.
+    check(TileWave.plan(cells, true, -1, TileWave.Style.FLIP) == TileWave.plan(cells, true))
+    for (style in listOf(TileWave.Style.ZOOM, TileWave.Style.FADE)) {
+        val turns = TileWave.plan(cells, true, 1, style)
+        check(turns.map { it.duration }.distinct().size == 1)
+        check(turns.all { it.delay == 0L && !it.selected })
+    }
+    for (style in listOf(TileWave.Style.ZOOM, TileWave.Style.FLIP))
+        check(TileWave.plan(cells, false, 1, style) == TileWave.plan(cells, false))
+    val reduced = TileWave.plan(cells, false, style = TileWave.Style.FADE)
+    check(reduced.all { it.duration < 170L && it.delay == 0L })
+
+    val p = TileWave.Projection(1080, 200f, 150, 50, 340)
+    for (frame in 0..30) {
+        val f = frame / 30f
+        p.setFlip(f, 100f)
+        val a = p.matrix
+        val z = a[6] * 170f + a[8]
+        check(abs((a[0]*170f + a[2]) / z - 170f) < .001f)
+        check(abs((a[3]*170f + a[4]*100f + a[5]) / z - 100f) < .001f)
+        check(a[8] > .9f && a[6] * 340f + a[8] > .9f)
+    }
+    p.matrix.forEachIndexed { i, value -> check(value == if (i % 4 == 0) 1f else 0f) }
+}
+
+private fun speeds() {
+    for (system in listOf(.5f, 1f, 2f, 5f, 10f)) {
+        check(TileWave.duration(400, system, true, 200, 100) == 400L)
+        check(TileWave.duration(400, system, true, 200, 200) == 200L)
+        check(TileWave.duration(400, system, false, 50, 100) * system == 800f)
+        check(TileWave.duration(400, system, false, 200, 100, false) == 200L)
+        check(TileWave.duration(400, system, true, 200, 100, false) == (400 * system).toLong())
+    }
+    check(TileWave.duration(400, 0f, false, 50, 100) == 0L)
+}
+
+fun main() {
+    order()
+    projection()
+    variants()
+    speeds()
+    check(TileWave.PREVIEW_LIMIT_MS < TileWave.plan(listOf(cell(0,0)),false).single().duration*.3f)
+    check(TileWave.opacity(0f)==0f && TileWave.opacity(1f)==1f)
+    for (n in 1..100) {
+        val alpha=TileWave.opacity(n/100f)
+        check(alpha in 0f..1f && alpha >= TileWave.opacity((n-1)/100f))
+    }
+    println("PASS: 3D projection, selected card flip, zoom, fade, bottom-up return and system/manual speed.")
 }

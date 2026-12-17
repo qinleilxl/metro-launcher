@@ -77,12 +77,13 @@ internal fun HomeActivity.memo(agenda:Boolean){
         .setNeutralButton("清空"){_,_->prefs.edit().remove(key).apply();invalidateFaces()}
         .setNegativeButton("取消",null).show()
 }
-internal fun HomeActivity.settings(restoreY:Int?=null){
+internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
     val screen=column().apply{setBackgroundColor(palette.background);pad(17,2)}
+    screen.tag="appearance"
     val body=column()
     val back=symbol(R.drawable.g_back,"返回").apply{pad(9,9);press{closePage()}}
     screen.addView(row().apply{
-        addView(back,dp(45),dp(48));weight(label("桌面设置",33).apply{pad(9,0)})
+        addView(back,dp(45),dp(48));weight(label("颜色与壁纸",31).apply{pad(9,0)})
     },FILL,dp(69))
     val scroll=ScrollView(this).apply{tag="settingsScroll";isVerticalScrollBarEnabled=false;addView(body)}
     screen.addView(scroll,LinearLayout.LayoutParams(FILL,0,1f))
@@ -90,36 +91,6 @@ internal fun HomeActivity.settings(restoreY:Int?=null){
     fun group(s:String){
         val title=label(s,16,accentInk).apply{setPadding(0,dp(18),0,dp(7))}
         headings.add(title);body.addView(title)
-    }
-    fun action(s:String,icon:Int=0,desc:String="",statusTag:String?=null,help:(()->Unit)?=null,click:()->Unit){
-        val item=row().apply{
-            if(icon!=0)addView(symbol(icon).apply{setPadding(0,0,dp(13),0)},dp(39),dp(29))
-            weight(column().apply{
-                addView(label(s,20))
-                if(desc.isNotBlank())addView(label(desc,13,palette.muted).apply{tag=statusTag})
-            })
-            if(help!=null) addView(helpButton(s,help),dp(48),dp(48))
-            addView(symbol(R.drawable.g_chev),dp(18),dp(18))
-            pad(0,9);minimumHeight=dp(50);press(click)
-        }
-        body.addView(item)
-    }
-    action("默认桌面",R.drawable.g_home,homeCaption(),"homeStatus",::homeHelp){defaultHome()}
-    action(if(compatibleOS) "手势导航" else "手势兼容模式",R.drawable.g_swipe,gestureStatus(),"gestureStatus",::gestureHelp){
-        if (compatibleOS && !useGestures && !NavigationBar(this).pending() && !hasNavGrant)
-            defaultHome(navigationOnly = true)
-        else gestureSettings()
-    }
-    action("批量固定应用",R.drawable.g_apps){closePage();pages.go(true,false);pages.apps.setSelecting(true)}
-    action("Metro 图标库",R.drawable.g_cells,"自动匹配或为应用单独选择图标"){ iconLibrary() }
-    action("新建文件夹",R.drawable.g_files,"将多个应用放进同一块磁贴"){createGroup(false)}
-    action("新建聚合磁贴",R.drawable.g_apps,"正面、背面和四个侧面，最多 6 个应用"){createGroup(true)}
-    action("编辑开始屏幕",R.drawable.g_edit){home();board.edit()}
-    action("固定内置磁贴",R.drawable.g_pin){pinBuiltins()}
-    action("添加 Android 小组件",R.drawable.g_widget){widgets.choose()}
-    action("指定磁贴打开的应用",R.drawable.g_apps){
-        val ids=assignable.toList()
-        choose("磁贴与应用",ids.map{"${catalog.label(it)}   ·   ${catalog.destination(it)}"}){bind(ids[it])}
     }
     group("桌面背景")
     val modes=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
@@ -141,30 +112,24 @@ internal fun HomeActivity.settings(restoreY:Int?=null){
         if(choice!=null)selectBackground(choice)
     }
     body.addView(modes,FILL,dp(48))
-    group("主题色")
-    val swatches=mutableListOf<TextView>()
+    lateinit var swatches:AccentGrid
     val opacity=SeekBar(this)
     fun tint(){
-        swatches.forEachIndexed{i,t->t.text=if(colors[i]==accent)"✓" else ""}
+        swatches.select(accent)
         val ink=accentInk
         headings.forEach{it.setTextColor(ink)}
         val radioTint=ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(ink,palette.muted))
         for(i in 0 until modes.childCount)(modes.getChildAt(i) as RadioButton).buttonTintList=radioTint
-        opacity.progressTintList=ColorStateList.valueOf(accent)
-        opacity.thumbTintList=ColorStateList.valueOf(accent)
+        opacity.progressTintList=ColorStateList.valueOf(ink)
+        opacity.thumbTintList=ColorStateList.valueOf(ink)
     }
-    colors.indices.chunked(6).forEach{line->
-        body.addView(row().apply{
-            for(i in line){
-                val swatch=label("",25,Color.WHITE).apply{
-                    contentDescription=colorNames[i];gravity=Gravity.CENTER;setBackgroundColor(colors[i])
-                    press{prefs.edit().putInt("accent",colors[i]).apply();updateWall();tint()}
-                }
-                swatches+=swatch
-                addView(swatch,LinearLayout.LayoutParams(0,dp(45),1f).apply{setMargins(dp(2),dp(2),dp(2),dp(2))})
-            }
-        })
+    swatches=AccentGrid(this,"主题色"){color->
+        prefs.edit().putInt("accent",color).apply()
+        rememberColor(color)
+        updateWall()
+        tint()
     }
+    body.addView(swatches,FILL,AUTO)
     group("壁纸")
     val hasWall=!prefs.getString("wall","").isNullOrBlank()
     val showWall=Switch(this).apply{
@@ -224,31 +189,17 @@ internal fun HomeActivity.settings(restoreY:Int?=null){
         }
     })
     body.addView(opacity,FILL,dp(44))
-    group("动态磁贴")
-    fun motionSwitch(title:String,key:String){
-        body.addView(Switch(this).apply{
-            text=title;textSize=18f;setTextColor(palette.foreground);isChecked=prefs.getBoolean(key,true)
-            setOnCheckedChangeListener{_,yes->prefs.edit().putBoolean(key,yes).apply()}
-        },FILL,dp(53))
-    }
-    motionSwitch("打开应用时翻转磁贴","launchFlip")
-    motionSwitch("返回桌面时翻转磁贴","returnFlip")
-    motionSwitch("照片与人脉轮播","live")
-    action("天气磁贴",R.drawable.g_weather,weather.status(),"weatherStatus"){weatherSettings()}
-    action("通知与音乐",R.drawable.g_bell,listenerStatus(),"listenerStatus"){authorize()}
-    action("磁贴通知预览",R.drawable.g_sms,previewStatus(),"previewStatus"){previewSettings()}
-    action("人脉头像",R.drawable.g_people,"可选授权，只显示通讯录里已有的照片"){deviceData.manageContacts()}
-    action("日历日程",R.drawable.g_calendar,"可选授权，显示未来 30 天内最近一项日程"){deviceData.manageCalendar()}
-    action("照片轮播",R.drawable.g_photo,"${album.status()} · 可选最近照片或指定相册"){album.options()}
-    action("日历自填提醒",R.drawable.g_calendar,"没有可显示的日程时使用，留空则显示当前日期和时间"){memo(true)}
-    group("帮助与管理")
-    action("使用指南", R.drawable.g_apps) {
+    tint();showPage(screen,animate=restoreY==null)
+    if(restoreY!=null)scroll.post{scroll.scrollTo(0,restoreY)}
+}
+
+internal fun HomeActivity.instructions() {
         choose("使用指南", listOf("默认桌面", "手势兼容模式", "固定与整理磁贴", "聚合磁贴", "应用分身")) { index ->
             if (index == 0) homeHelp()
             else if (index == 1) gestureHelp()
             else {
                 val (title, message) = when (index) {
-                    2 -> "固定与整理磁贴" to "左滑打开「所有应用」，长按应用即可固定，点右上角「多选」可批量固定。\n\n长按磁贴进入编辑。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。"
+                    2 -> "固定与整理磁贴" to "左滑打开应用列表，长按应用即可固定或多选。\n\n长按磁贴进入编辑。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。"
                     3 -> "聚合磁贴" to "在桌面设置中新建聚合磁贴，最多放入 6 个应用。\n\n按住磁贴直到轻轻下沉，再滑动切换应用。直接滑动可滚动桌面。长按进入编辑，点右上角的 × 移除当前应用。"
                     else -> "应用分身" to "在手机系统中创建分身，再到「所有应用」搜索「分身」。带 Ⅱ 标识的应用可以单独固定。部分系统只在自带桌面显示分身。"
                 }
@@ -256,15 +207,11 @@ internal fun HomeActivity.settings(restoreY:Int?=null){
             }
         }
     }
-    action("恢复初始布局",R.drawable.g_reset){
+
+internal fun HomeActivity.resetPrompt() {
         AlertDialog.Builder(this).setTitle("恢复初始布局？").setMessage("将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。")
             .setPositiveButton("恢复"){_,_->reset()}.setNegativeButton("取消",null).show()
     }
-    body.addView(label("Metro Launcher   "+packageManager.getPackageInfo(packageName,0).versionName,14,palette.muted).apply{pad(0,18)})
-    tint();showPage(screen,animate=restoreY==null)
-    if(restoreY!=null)scroll.post{scroll.scrollTo(0,restoreY)}
-}
-
 internal fun HomeActivity.pickPictures(wall:Boolean){
     val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!wall)

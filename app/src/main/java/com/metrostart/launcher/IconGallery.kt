@@ -41,7 +41,7 @@ private fun TextView.oneLine() {
     ellipsize = TextUtils.TruncateAt.END
 }
 
-internal class IconGallery(private val home: HomeActivity, private val target: AppEntry?) : LinearLayout(home) {
+internal class IconGallery(private val home: HomeActivity, private val target: AppEntry?, private val onChoose: ((String?) -> Unit)? = null) : LinearLayout(home) {
     private val catalog = home.catalog
     private val search = home.searchField("搜索图标或应用")
     private val categoryStrip = HorizontalScrollView(home)
@@ -229,6 +229,11 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
     }
 
     private fun save(app: AppEntry, value: String?) {
+        if (onChoose != null) {
+            onChoose.invoke(value)
+            home.closePage()
+            return
+        }
         catalog.chooseIcon(app, value)
         home.refreshCatalogFaces()
         if (target != null) home.closePage()
@@ -292,7 +297,7 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
     }
 
     private fun leave() {
-        if (target == null) home.settings() else home.closePage()
+        home.closePage()
     }
     fun back() {
         if (search.hasFocus() || search.text.isNotEmpty()) {

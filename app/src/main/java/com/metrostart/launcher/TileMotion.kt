@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.graphics.Matrix
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.animation.Animation
@@ -14,21 +15,22 @@ import android.view.animation.Transformation
 
 /** One clock for all visible tiles, including their live faces and wallpaper cutouts. */
 internal class TileMotion(private val host: View, private val onIdle: () -> Unit) {
-    // Keep logical grid coordinates separate from pixel coordinates used for
-    // perspective. Rounding a cell width must not split a diagonal in two.
-    data class Target(val view: View, val corner: TileWave.Corner)
+    // Each target identifies the actual launchable face, including a stack's front.
+    data class Target(val view: View, val cell: TileWave.Cell, val key: String)
 
-    private class Card(val view: View, val turn: TileWave.Turn, width: Int, centerY: Float) {
+    private class Card(val view: View, val turn: TileWave.Turn, width: Int, centerY: Float,
+                       val style: TileWave.Style, val zoomX: Float, val zoomY: Float) {
         private val layer = view.layerType
-        private val projection = TileWave.Projection(width, centerY, view.left, view.top)
+        private val projection = TileWave.Projection(width, centerY, view.left, view.top, view.width)
         private val transform = Matrix()
         private var last = -1f
-        var preview = 0f
+        private val originalZ = view.translationZ
 
         fun prepare() {
+            // A neighboring tile can sweep through the selected tile's bounds.
+            if (turn.selected) view.translationZ = originalZ + 1f
             if (view.isHardwareAccelerated && layer == View.LAYER_TYPE_NONE) {
                 view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                if (view.isAttachedToWindow) view.buildLayer()
             }
             if (Build.VERSION.SDK_INT < 29) {
                 // Older Views consume the same projective matrix via the drawing animation.
@@ -41,28 +43,46 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
             }
         }
 
-        fun face(fraction: Float, returning: Boolean) {
+        fun face(fraction: Float) {
             if (last == fraction) return
             last = fraction
-            projection.setFace(fraction)
-            transform.setValues(projection.matrix)
-            if (Build.VERSION.SDK_INT >= 29) view.animationMatrix = transform
-            view.alpha = if (returning) TileWave.returnAlpha(fraction) else fraction
+            val rotate = style == TileWave.Style.WAVE || style == TileWave.Style.FLIP && turn.selected
+            when {
+                rotate -> {
+                    if (style == TileWave.Style.FLIP) projection.setFlip(fraction, view.height * .5f)
+                    else projection.setFace(fraction)
+                    transform.setValues(projection.matrix)
+                }
+                style == TileWave.Style.ZOOM -> {
+                    val factor = 1f + .38f * (1f - fraction)
+                    transform.setScale(factor, factor, zoomX - view.left, zoomY - view.top)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 29 && (rotate || style == TileWave.Style.ZOOM))
+                view.animationMatrix = transform
+            view.alpha = if (rotate) TileWave.opacity(fraction) else fraction
         }
 
         fun restore() {
             if (Build.VERSION.SDK_INT >= 29) view.animationMatrix = null else view.clearAnimation()
             view.alpha = 1f
+            if (turn.selected) view.translationZ = originalZ
             if (view.layerType != layer) view.setLayerType(layer, null)
         }
     }
 
-    private val openCurve = PathInterpolator(.42f, 0f, 1f, 1f) // CSS ease-in
-    private val returnCurve = PathInterpolator(.31f, .32f, .28f, 1f)
+    private val openCurve = PathInterpolator(.53f, 0f, .78f, .33f)
+    private val returnCurve = PathInterpolator(.20f, .50f, .32f, 1f)
+    private val balancedCurve = PathInterpolator(.42f, 0f, .30f, 1f)
+    private val home get() = host.context as HomeActivity
+    private var style = TileWave.Style.WAVE
     private var cards = emptyList<Card>()
     private var chrome = emptyList<View>()
     private var animator: ValueAnimator? = null
     private var previewClock: ValueAnimator? = null
+    private var previewMs = 0f
+    private var totalMs = 0L
+    private var returnStartedAt = 0L
     private var waiting = false
     private var windowEntered = false
     private var pausedAfterLaunch = false
@@ -104,16 +124,13 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
     private fun scheduleReturn() {
         if (!host.hasWindowFocus()) return
         host.removeCallbacks(begin)
-        if (windowEntered) {
-            host.postOnAnimation(begin)
-            return
-        }
-        // Focus can precede the visible handoff. Some ROMs omit the completion
-        // callback, so bound the wait from focus, respecting slow system transitions.
-        val scale = runCatching {
+        // Some devices focus Home early, others only after covering the old
+        // window. Count the handoff once, starting with the first return pose.
+        val scale = if (windowEntered) 0f else runCatching {
             Settings.Global.getFloat(host.context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f)
         }.getOrDefault(1f).coerceIn(0f, 10f)
-        host.postDelayed(begin, (190f * scale).toLong())
+        val remaining = (160f * scale).toLong() - (SystemClock.uptimeMillis() - returnStartedAt)
+        if (remaining > 0) host.postDelayed(begin, remaining) else startReturn()
     }
 
     private fun startReturn() {
@@ -126,7 +143,11 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
         host.removeCallbacks(begin)
         previewClock?.cancel()
         previewClock = null
-        animator?.start()
+        animator?.apply {
+            setFloatValues(previewMs, totalMs.toFloat())
+            duration = home.launchMotionDuration(totalMs - previewMs.toLong())
+            start()
+        }
     }
 
     // The system may capture Home as soon as startActivity is called. Submit the
@@ -160,26 +181,48 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
         host.invalidate()
     }
 
-    fun play(tiles: List<Target>, decorations: List<View>, launch: (() -> Boolean)? = null) {
+    fun play(tiles: List<Target>, decorations: List<View>, tapped: String?, launch: (() -> Boolean)?) =
+        start(tiles, decorations, tapped, launch, preview = false, exit = launch != null)
+
+    /** Real tile renderer, but no activity launch, window callbacks or gesture delay. */
+    fun preview(tiles: List<Target>, tapped: String?, exit: Boolean) =
+        start(tiles, emptyList(), tapped, null, preview = true, exit = exit)
+
+    private fun start(tiles: List<Target>, decorations: List<View>, tapped: String?,
+                      launch: (() -> Boolean)?, preview: Boolean, exit: Boolean) {
         finish()
-        if (tiles.isEmpty()) {
+        if (tiles.isEmpty() || !ValueAnimator.areAnimatorsEnabled()) {
             launch?.invoke()
             return
         }
-        leaving = launch != null
-        val plan = TileWave.plan(tiles.map { it.corner }, leaving)
+        leaving = exit
+        val selected = tiles.indexOfFirst { it.key == tapped }
+        val origin = tiles.getOrNull(selected)?.view
+        style = when {
+            home.reducedMotion() -> TileWave.Style.FADE
+            !leaving -> TileWave.Style.WAVE
+            else -> when (home.prefs.getString("launchStyle", "turnstile")) {
+                "tileFlip" -> if (origin == null) TileWave.Style.WAVE else TileWave.Style.FLIP
+                "zoom" -> TileWave.Style.ZOOM
+                else -> TileWave.Style.WAVE
+            }
+        }
+        val plan = TileWave.plan(tiles.map { it.cell }, leaving, selected, style)
         val width = (tiles.first().view.parent as? View)?.width ?: host.width
         // On a scrolled page use the visible grid, so a long offscreen list cannot
         // move the perspective center far away from what the user can see.
         val centerY = (tiles.minOf { it.view.top } + tiles.maxOf { it.view.bottom }) * .5f
-        cards = plan.map { Card(tiles[it.index].view, it, width, centerY) }
+        val zoomX = origin?.let { (it.left + it.right) * .5f } ?: width * .5f
+        val zoomY = origin?.let { (it.top + it.bottom) * .5f } ?: centerY
+        cards = plan.map { Card(tiles[it.index].view, it, width, centerY, style, zoomX, zoomY) }
         chrome = decorations
         val total = plan.maxOf { it.delay + it.duration }
+        totalMs = total
         frame(0f)
         cards.forEach { it.prepare() }
 
         val clock = ValueAnimator.ofFloat(0f, total.toFloat()).apply {
-            duration = total
+            duration = home.launchMotionDuration(total)
             interpolator = LinearInterpolator()
             addUpdateListener { frame(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
@@ -193,20 +236,18 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
             })
         }
         animator = clock
-        if (leaving) clock.start() else {
+        if (leaving || preview) clock.start() else {
             waiting = true
-            // Leave a continuous edge-on pose during a system gesture. The real
-            // return clock has not started and always gets its full duration.
-            previewClock = ValueAnimator.ofFloat(0f, total.toFloat()).apply {
+            // A gesture can expose Home before focus. Advance just the first
+            // part of the SAME wave and resume it when the window is visible.
+            returnStartedAt = SystemClock.uptimeMillis()
+            previewMs = 0f
+            previewClock = ValueAnimator.ofFloat(0f, minOf(TileWave.PREVIEW_LIMIT_MS, total * .25f)).apply {
                 duration = TileWave.PREVIEW_MS
                 interpolator = LinearInterpolator()
                 addUpdateListener { tick ->
-                    val ms = tick.animatedValue as Float
-                    for (i in cards.indices) {
-                        val card = cards[i]
-                        card.preview = TileWave.PREVIEW_LIMIT * card.turn.progress(ms)
-                        card.face(card.preview, true)
-                    }
+                    previewMs = tick.animatedValue as Float
+                    frame(previewMs)
                 }
                 start()
             }
@@ -215,11 +256,16 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
     }
 
     private fun frame(ms: Float) {
+        val curve = when {
+            style != TileWave.Style.WAVE -> balancedCurve
+            leaving -> openCurve
+            else -> returnCurve
+        }
         for (i in cards.indices) {
             val card = cards[i]
             val t = card.turn.progress(ms)
-            card.face(if (leaving) 1f - openCurve.getInterpolation(t)
-                else TileWave.returnFace(card.preview, returnCurve.getInterpolation(t)), !leaving)
+            val f = curve.getInterpolation(t)
+            card.face(if (leaving) 1f - f else f)
         }
         val alpha = cards.first().view.alpha
         for (i in chrome.indices) chrome[i].alpha = alpha

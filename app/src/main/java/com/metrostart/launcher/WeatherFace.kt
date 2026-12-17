@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import java.time.Instant
@@ -39,7 +40,20 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
     private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
     private val pad = if (w >= 240f && h >= 240f) 12f else 8f
 
-    fun draw(c: Canvas, data: WeatherReading, stale: Boolean, wallpaper: Boolean) {
+    var animated = false
+        private set
+    private var drifting = false
+    private var phase = 0f
+    private var swell = 0f
+
+    fun draw(c: Canvas, data: WeatherReading, stale: Boolean, wallpaper: Boolean, motion: Boolean = false) {
+        animated = false
+        drifting = motion
+        if (drifting) {
+            phase = (SystemClock.uptimeMillis() % 12000L) / 12000f
+            swell = kotlin.math.sin(phase * 2f * Math.PI.toFloat())
+        }
+
         if (wallpaper) {
             c.drawColor(0x68000000)
             text.setShadowLayer(2.5f, 0f, 1f, 0x99000000.toInt())
@@ -149,6 +163,7 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
 
     private fun Canvas.forecast(days: List<WeatherDay>, today: LocalDate, x: Float, y: Float,
                                 width: Float, height: Float, rows: Boolean) {
+        drifting = false  // Only the current condition moves, never the forecast rows.
         val cell = if (rows) width else width / days.size
         val band = if (rows) height / days.size else height
         val size = if (rows) 12f else minOf(cell * .20f, band * .22f).coerceIn(12f, 16f)
@@ -200,20 +215,32 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         translate(cx - side / 2, cy - side / 2)
         scale(side / 48f, side / 48f)
         line.strokeWidth = if (side < 29f) 3.45f else 2.9f
+        if (drifting && code in 0..38) {
+            animated = true
+            when (code) {
+                0, 2, 38 -> rotate(phase * 90f, 24f, 24f)
+                1, 3 -> rotate(swell * 10f, 24f, 24f)
+                37 -> rotate(phase * 120f, 24f, 24f)
+                in 26..36 -> translate(swell * 2.3f, 0f)
+                in 10..25 -> translate(swell * 1.7f, 0f)
+                else -> translate(0f, swell * 1.8f)
+            }
+        }
         when (code) {
             0, 2, 38 -> sun()
             1, 3 -> drawPath(moon, line)
             in 4..9 -> {
+                val x = if (drifting) swell * 3.2f else 0f
                 if (code in 5..8) {
                     save()
-                    translate(0f, 9f)
+                    translate(x, 9f)
                     clipOutPath(cloud)
-                    translate(0f, -8f)
+                    translate(-x, -8f)
                     scale(.55f, .55f)
                     if (code == 6 || code == 8) drawPath(moon, line) else sun()
                     restore()
                 }
-                translate(0f, if (code in 5..8) 9f else 4f)
+                translate(x, if (code in 5..8) 9f else 4f)
                 drawPath(cloud, line)
             }
             in 10..25 -> {
@@ -227,8 +254,9 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
                     }
                     else -> for (i in 0..2) {
                         val x = 14f + i * 10f
-                        if (code < 20 || code == 20 && i == 1) drawLine(x + 1f, 39f, x - 2f, 46f, line)
-                        else drawCircle(x, 40f + i % 2 * 5, 1.1f, line)
+                        val y = if (drifting) 36f + ((phase * 9f + i * .35f) % 1f) * 8f else 39f
+                        if (code < 20 || code == 20 && i == 1) drawLine(x + 1f, y, x - 2f, y+5f, line)
+                        else drawCircle(x, if (drifting) y + 2f else 40f + i % 2 * 5, 1.1f, line)
                     }
                 }
             }

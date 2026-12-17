@@ -2,6 +2,10 @@ package com.metrostart.launcher
 
 import android.graphics.Color
 
+/** Contrast for controls with an opaque accent background. Tile artwork keeps the user's own ink. */
+internal val HomeActivity.accentText: Int
+    get() = if (Color.luminance(accent) > .34f) Color.BLACK else Color.WHITE
+
 /** Page surfaces and controls only. White artwork belongs to the colored tiles. */
 internal class MetroPalette(val light: Boolean) {
     val background = if (light) Color.WHITE else Color.BLACK

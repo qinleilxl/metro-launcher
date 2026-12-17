@@ -64,7 +64,7 @@ internal fun HomeActivity.createGroup(stack:Boolean,old:Tile?=null) {
         val group=(if(old?.stack==true)TileGrid.regroup(old,items) else TileGrid.group(id,title,items,old))
             ?:return@groupEditor
         stackCubes.remove(id)
-        pages.go(false,false)
+        home()
         board.putGroup(old,group)
     }
 }
@@ -82,25 +82,12 @@ internal fun HomeActivity.removeStackApp(group:Tile,app:String) {
 }
 
 internal fun HomeActivity.configureTile(t:Tile) {
-    if (t.id == "weather") { weatherSettings(); return }
-    if(t.simple){
-        if(!catalog.canGroup(t.id))return
-        val app=catalog.find(t.id)?:return
-        val actions=mutableListOf("设为聚合磁贴","新建文件夹","更换图标")
-        if(!app.secondary)actions.add(previewAction(app))
-        choose(catalog.label(t.id),actions){
-            when(it){
-                3 -> togglePreview(app)
-                2 -> iconLibrary(app)
-                else -> createGroup(it==0,t)
-            }
-        }
-        return
-    }
+    if (t.id.startsWith("widget:")) { widgets.settings(t); return }
+    if (t.simple) { tileEditor(t); return }
     if(!t.folder&&!t.stack)return
     choose(t.title,listOf(if(t.stack)"设置应用位置" else "编辑文件夹","拆分到桌面")) {
         if(it==0) createGroup(t.stack,t)
-        else{ closePage();board.splitGroup(t) }
+        else{ home();board.splitGroup(t) }
     }
 }
 
@@ -142,7 +129,7 @@ internal class FolderPage(private val home:HomeActivity,private val group:Tile):
     fun motionTiles()=faces().mapIndexed { i, face ->
         val position = list.firstVisiblePosition + i
         val columns = list.numColumns.coerceAtLeast(1)
-        TileMotion.Target(face, TileWave.Corner(position % columns, position / columns))
+        TileMotion.Target(face, TileWave.Cell(position % columns, position / columns), face.key)
     }
     fun refresh(){cells.notifyDataSetChanged()}
 }

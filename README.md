@@ -2,12 +2,12 @@
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，竖屏布局，无需 Root 或刷机。
 
-[下载 0.3.29 APK](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.29/Metro-Launcher-0.3.29.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.29/Metro-Launcher-0.3.29.apk.sha256) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[下载 0.3.35 APK](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.35/Metro-Launcher-0.3.35.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.35/Metro-Launcher-0.3.35.apk.sha256) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
 
 <p align="center">
   <img src="docs/images/home.png" width="31%" alt="开始屏幕和磁贴" />
-  <img src="docs/images/settings.png" width="31%" alt="桌面设置和帮助入口" />
-  <img src="docs/images/gestures.png" width="31%" alt="手势兼容模式" />
+  <img src="docs/images/colors.png" width="31%" alt="预设主题色和最近使用的自定义颜色" />
+  <img src="docs/images/custom.png" width="31%" alt="自定义颜色与磁贴预览" />
 </p>
 
 以上截图来自 Android 14 模拟器。应用列表、动态内容和可用的系统设置取决于设备。
@@ -16,14 +16,17 @@
 
 1. 下载 Releases 中的 APK 安装。升级时直接覆盖安装即可。使用兼容手势隐藏过三键的设备，建议先恢复三键。
 2. 先体验磁贴桌面。滑到底部点齿轮，进入「桌面设置 → 默认桌面」选择 Metro Launcher。点设置项旁的 **？** 可以查看对应机型的教程。
-3. 左滑打开「所有应用」，长按应用或点「多选」固定到桌面。长按磁贴可移动、调节大小或创建文件夹。从应用返回会保留原来的滚动位置。
+3. 左滑打开应用列表，长按应用或点「••• → 选择多个应用」固定到桌面。长按磁贴可移动、调节大小或创建文件夹。从应用返回会保留原来的滚动位置。
 
 ## 磁贴与个性化
 
+- **设置和应用列表** 设置内可搜索、跳转分类和切换列表布局。应用列表支持首字母、类别或无分组，可调整搜索位置与板块顺序。
+- **单块定制** 从编辑工具栏或「桌面设置 → 磁贴」打开相同的定制页。外观和通知可以按应用配置，人脉支持四种网格布局，优先显示联系人照片，可以开启「用名字首字补齐空位」和局部轮换。
+- **动画** 在「桌面设置 → 动画」预览应用启动、回到桌面和页面切换，调整速度。动态磁贴支持翻转、四向探出、淡变、缩放、卡片滑动和无动画。
 - **聚合磁贴** 可以装入六个应用。按住直到磁贴下沉，再上下左右滑动切换。直接滑动仍可滚动桌面。
 - **动态磁贴** 支持通知计数、2×2 及以上磁贴的通知轮播、音乐控制、照片、日历、联系人头像和天气。通知正文可逐个应用关闭。
-- **外观** 支持黑白背景、跟随系统深色模式、主题色、磁贴透景和 3D 翻转。应用可以单独选择原图标或 Metro 图标。
-- **Android 小组件** 可以和磁贴一起摆放。部分组件由应用自行绘制，外观可能无法完全跟随主题。应用分身取决于系统向第三方桌面开放的范围。
+- **外观** 支持黑白背景、跟随系统深色模式、46 个预设主题色、HSV 与 HEX 自定义选色、磁贴透景和 3D 翻转。可为单块磁贴配色，调整人脉网格的磨砂强度。应用可以单独选择原图标或 Metro 图标。
+- **Android 小组件** 按应用分组，支持搜索应用名或小组件名，添加前可以查看建议尺寸。部分组件由应用自行绘制，外观可能无法完全跟随主题。应用分身取决于系统向第三方桌面开放的范围。
 
 ## 导航与隐私
 
@@ -31,6 +34,7 @@
 
 - 手势兼容模式默认关闭。可选的「Metro 手势」无障碍服务用于边缘滑动，调用系统的返回、主页和最近任务。服务未申请读取界面、截屏或模拟触摸的能力。
 - 小米设备可先尝试系统手势。仅在需要由 Metro 隐藏三键时才涉及额外的系统设置授权。请先验证兼容手势并添加「恢复导航栏」开关。若遇到问题，按住底部中央 3 秒或使用控制中心的恢复开关。详细步骤见[恢复与权限](docs/guide.md#恢复与权限)。
+- 应用列表的联系人搜索和最近使用记录默认关闭。前者按需授权，后者只记录通过 Metro 启动的应用。卸载通过系统确认页完成。
 - 通知、日历、通讯录和照片按功能授权，在本机用于显示。授予通知使用权后，磁贴可能展示通知正文，敏感应用可在「磁贴通知预览」中关闭。
 - 天气可只打开本机天气应用。联网显示天气需要自行填写和风天气的 API Host 和 API Key。密钥在本机加密保存，开启自动定位后会在前台获取大致位置并向和风天气查询。
 
@@ -52,7 +56,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 输出为 `build/Metro-Launcher.apk`，包名为 `com.metrostart.launcher`。首次构建会在 `.local-signing/` 创建本地签名。请保管好该目录，不要提交到版本库。自签名 APK 无法直接覆盖安装本仓库的发布版，建议使用独立模拟器测试。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.29.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.35.apk.sha256`。
 
 ## 许可与致谢
 
