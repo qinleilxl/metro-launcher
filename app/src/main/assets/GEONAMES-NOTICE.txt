@@ -1,0 +1,11 @@
+Metro Launcher uses GeoNames geographical data (https://www.geonames.org/),
+licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/).
+
+Source: GeoNames cities5000.txt, via the wp-newtab geonames-cities.json
+index dated 2026-09-15. The index included administrative names and
+simplified/traditional Chinese aliases. Metro Launcher selects entries
+with codes CN, HK, MO and TW, orders them by population, chooses display
+names, adds search aliases, normalizes spelling and stores a compact TSV.
+GeoNames provides place names and city centers only. Weather observations
+and forecasts are provided separately by QWeather.

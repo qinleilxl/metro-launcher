@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="192" android:viewportHeight="192">
+<!-- Adapted from Lawnicons, svgs/hornets_nest.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="16" android:pathData="M23 123V51s0 -18 18 -18s37 41 55 41s37 -41 55 -41s18 18 18 18v72M23 149s33 10 73 10s73 -10 73 -10"/>
+</vector>

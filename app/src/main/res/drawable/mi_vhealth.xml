@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="164" android:viewportHeight="164">
+<!-- Adapted from Lawnicons, svgs/vivo_origin_health.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-14" android:translateY="-15" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M121.751 141.374A36.5 36.5 0 0 1 96 152A36.5 36.5 0 0 1 70.249 141.374L32.666 103.933A36.2 36.2 0 0 1 22 78.28A36.2 36.2 0 0 1 32.666 52.626A36.5 36.5 0 0 1 58.417 42A36.5 36.5 0 0 1 84.168 52.626L121.751 90.067A36.2 36.2 0 0 1 132.417 115.72A36.2 36.2 0 0 1 121.751 141.374ZM49.37 87.293A12.73 12.73 0 0 1 49.37 69.266A12.82 12.82 0 0 1 67.465 69.266L105.048 106.707A12.73 12.73 0 0 1 105.048 124.734A12.82 12.82 0 0 1 86.952 124.734Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M101.9 58.63L107.83 52.63A36.5 36.5 0 0 1 133.58 42A36.5 36.5 0 0 1 159.33 52.63A36.2 36.2 0 0 1 170 78.28A36.2 36.2 0 0 1 159.33 103.93L140.36 122.81Q143.11 99.33 127.64 84.18Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M55.2 92.7L73.24 74.8L79.3 81L61.4 99Z"/>
+  </group>
+</vector>

@@ -1,0 +1,265 @@
+package com.metrostart.launcher
+
+import android.app.Activity
+import android.content.*
+import android.content.pm.*
+import android.graphics.drawable.Drawable
+import android.icu.text.Transliterator
+import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
+import android.provider.*
+import android.telecom.TelecomManager
+import java.util.Locale
+
+internal data class AppEntry(val id:String, val title:String, val pkg:String="", val sort:String="", val icon:Int=0,
+    val activity:LauncherActivityInfo?=null){
+    val secondary get()=AppInstance.secondary(id)
+    val statusKey get()=AppInstance.packageKey(id,pkg)
+    val section get()=sort.firstOrNull()?.takeIf{it in 'A'..'Z'}?.toString()?:"#"
+}
+internal val colors=intArrayOf(0xff0098df.toInt(),0xff009c82.toInt(),0xff65a913.toInt(),0xffed7111.toInt(),0xffdf1568.toInt(),0xff8351c8.toInt(),0xffd5362d.toInt(),0xff0071c5.toInt(),0xff00a6ba.toInt(),0xffaa00b9.toInt(),0xffa18b58.toInt(),0xff687a83.toInt())
+internal val colorNames=listOf("青蓝","湖绿","草绿","橘橙","玫红","紫罗兰","朱红","深蓝","青色","洋红","沙金","钢灰")
+internal val builtins=listOf(
+ AppEntry("phone","电话",sort="DIANHUA",icon=R.drawable.g_phone),
+ AppEntry("sms","消息",sort="XIAOXI",icon=R.drawable.g_sms),
+ AppEntry("people","人脉",sort="RENMAI",icon=R.drawable.g_people),
+ AppEntry("mail","邮件",sort="YOUJIAN",icon=R.drawable.g_mail),
+ AppEntry("calendar","日历",sort="RILI",icon=R.drawable.g_calendar),
+ AppEntry("photo","照片",sort="ZHAOPIAN",icon=R.drawable.g_photo),
+ AppEntry("camera","相机",sort="XIANGJI",icon=R.drawable.g_camera),
+ AppEntry("web","浏览器",sort="LIULANQI",icon=R.drawable.g_web),
+ AppEntry("store","应用商店",sort="YINGYONGSHANGDIAN",icon=R.drawable.g_store),
+ AppEntry("settings","系统设置",sort="XITONGSHEZHI",icon=R.drawable.g_settings),
+ AppEntry("weather","天气",sort="TIANQI",icon=R.drawable.g_weather),
+ AppEntry("music","音乐",sort="YINYUE",icon=R.drawable.g_music),
+ AppEntry("clock","时钟",sort="SHIZHONG",icon=R.drawable.g_clock),
+ AppEntry("calc","计算器",sort="JISUANQI",icon=R.drawable.g_calc),
+ AppEntry("note","便笺",sort="BIANJIAN",icon=R.drawable.g_note),
+ AppEntry("battery","电池",sort="DIANCHI",icon=R.drawable.g_battery),
+ AppEntry("files","文件",sort="WENJIAN",icon=R.drawable.g_files),
+ AppEntry("theme","桌面设置",sort="ZHUOMIANSHEZHI",icon=R.drawable.g_theme)
+)
+internal val builtinMap=builtins.associateBy{it.id}
+internal fun initialTiles()=builtins.mapIndexed{i,e->
+ Tile(e.id,when{i==4||i==5||i==10 -> "w";i in 6..9||i>=12 -> "s";else -> "m"},-1,-1)
+}
+internal val assignable=setOf("phone","sms","people","mail","calendar","photo","camera","web","store","weather","music","clock","calc","files")
+internal class Catalog(private val a:Activity,private val prefs:SharedPreferences){
+    private val launcher=a.getSystemService(LauncherApps::class.java)!!
+    private val pm=a.packageManager
+    private val translit by lazy{runCatching{Transliterator.getInstance("Han-Latin; NFD; [:Nonspacing Mark:] Remove; NFC")}.getOrNull()}
+    private val sortCache=HashMap<String,String>()
+    private val users=a.getSystemService(UserManager::class.java)!!
+    private val icons=android.util.LruCache<String,Drawable.ConstantState>(96)
+    @Volatile var apps:List<AppEntry> = emptyList()
+        private set
+    private var index=mapOf<String,AppEntry>()
+    private var aliases=mapOf<String,AppEntry>()
+    fun scan():List<AppEntry>{
+        fun create(c:ComponentName,title:String,info:LauncherActivityInfo?=null,serial:Long?=null):AppEntry{
+            val clean=title.trim().ifBlank{c.packageName}
+            val key=sortCache.getOrPut(clean){
+                val base=if(android.os.Build.VERSION.SDK_INT>=29&&clean.any{it.code>255})runCatching{translit?.transliterate(clean)}.getOrNull()?:clean else clean
+                base.uppercase(Locale.ROOT).replace(" ","")
+            }
+            val id=AppInstance.id(c.flattenToShortString(),serial)
+            val label=if(serial==null||clean.startsWith("Ⅱ"))clean else "Ⅱ · $clean"
+            return AppEntry(id,label,c.packageName,key,activity=info)
+        }
+        val self=Process.myUserHandle()
+        fun activities(user:UserHandle,serial:Long?=null)=runCatching {
+            launcher.getActivityList(null,user).mapNotNull{info->
+                val c=info.componentName
+                if(info.user!=user || c.packageName==a.packageName || c.className=="android.app.AppDetailsActivity")null
+                else create(c,runCatching{info.label.toString()}.getOrDefault(c.packageName),info,serial)
+            }
+        }.getOrDefault(emptyList())
+        val list=activities(self).ifEmpty{
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).mapNotNull{
+              if(it.activityInfo.packageName==a.packageName)null else create(ComponentName(it.activityInfo.packageName,it.activityInfo.name),it.loadLabel(pm).toString())
+            }
+        }
+        // A copy must have a real launcher entry in a visible profile. The serial
+        // stays unique even when an Android user id is recycled after removal.
+        val primary=list.mapTo(HashSet()){it.pkg}
+        val copies=runCatching{launcher.profiles}.getOrDefault(emptyList()).filter{it!=self}.flatMap{user->
+            runCatching {
+                val serial=users.getSerialNumberForUser(user)
+                if(serial<0L)return@runCatching emptyList()
+                if(Build.VERSION.SDK_INT>=35){
+                    val type=launcher.getLauncherUserInfo(user)?.userType
+                    if(type!=UserManager.USER_TYPE_PROFILE_CLONE)return@runCatching emptyList()
+                }
+                activities(user,serial).filter{it.pkg in primary}
+            }.getOrDefault(emptyList())
+        }
+        return (list+copies).distinctBy{it.id}.sortedWith(compareBy({it.section},{it.sort},{it.secondary},{it.id}))
+    }
+    fun apply(list:List<AppEntry>){
+        apps=list;index=apps.associateBy{it.id};icons.evictAll()
+        val personal=list.filterNot{it.secondary}
+        val dial=runCatching{a.getSystemService(TelecomManager::class.java)?.defaultDialerPackage}.getOrNull()
+        val sms=runCatching{Telephony.Sms.getDefaultSmsPackage(a)}.getOrNull()
+        val www=runCatching{Intent(Intent.ACTION_VIEW,Uri.parse("https://example.org/")).resolveActivity(pm)?.packageName}.getOrNull()
+        val market=runCatching{Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MARKET).resolveActivity(pm)?.packageName}.getOrNull()
+        val contacts=contactList().firstNotNullOfOrNull{intent->
+            runCatching{intent.resolveActivity(pm)}.getOrNull()?.takeUnless{it.packageName=="android"}
+        }
+        val match=mapOf(
+          "phone" to "dialer|contacts.dial|^拨号 |^电话 |^phone ",
+          "sms" to "messaging|mms|messages|短信|^信息 |^消息 ","mail" to "gmail|android.gm |e?mail|邮箱|邮件",
+          "camera" to "camera|相机","photo" to "gallery|photos|相册|图库","people" to "^(contacts|people|联系人|通讯录|聯絡人|通訊錄) ",
+          "calendar" to "calendar|日历","clock" to "deskclock|clock|时钟|闹钟","calc" to "calculator|calculat|计算器",
+          "files" to "filemanager|documentsui|myfiles|\\.files|文件管理|^files ",
+          "weather" to "weather|^天气 |天气预报",
+          "music" to "music|spotify|音乐","web" to "browser|chrome|firefox|浏览器",
+          "store" to "vending|appmarket|appstore|com.xiaomi.market|应用商店|软件商店|应用市场",
+          "settings" to "com.android.settings$"
+        )
+        aliases=match.mapNotNull{(key,expr)->
+          val preferred=when(key){"phone"->dial;"sms"->sms;"web"->www
+              "store"->if(personal.any{it.pkg=="com.android.vending"})"com.android.vending" else market
+              else->null}
+          val m=Regex(expr,RegexOption.IGNORE_CASE)
+          val x=if(key=="people"){
+              contacts?.let{index[it.flattenToShortString()]}
+                  ?:personal.firstOrNull{m.containsMatchIn(it.title+" ")}
+                  ?:personal.firstOrNull{it.pkg==contacts?.packageName&&it.pkg!=dial}
+          }else personal.firstOrNull{it.pkg==preferred}?:personal.firstOrNull{m.containsMatchIn(it.title+" "+it.pkg)}
+          if(x!=null)key to x else null
+        }.toMap()
+    }
+    private fun binding(id:String)=if(id in assignable)index[prefs.getString("bind.$id","")] else null
+    fun find(id:String):AppEntry?=index[id]?:binding(id)?:aliases[id]
+    // Package identity covers activity aliases and hand-bound built-ins. In an
+    // integrated contacts/dialer package the two dedicated actions remain distinct.
+    fun pinKey(id:String):String {
+        val app=find(id)
+        val pkg=AppInstance.packageKey(id,app?.pkg)
+        if (pkg.isEmpty()) return "tile:$id"
+        if (id=="people" && (prefs.getBoolean("people.picker",false) || pkg==find("phone")?.pkg))
+            return "action:contacts"
+        return "app:$pkg"
+    }
+    fun canGroup(id:String) = Tile(id).appTile && find(id)!=null
+    fun destination(id:String):String=when{
+        id=="people"&&prefs.getBoolean("people.picker",false)->"联系人选择页"
+        id=="people"&&binding(id)==null->"系统联系人列表"
+        else->find(id)?.title?:"自动匹配"
+    }
+    fun label(id:String)=builtinMap[id]?.title?:index[id]?.title?:if(AppInstance.secondary(id))"Ⅱ · 分身不可用" else id.substringBefore('/').substringAfterLast('.').ifBlank{"应用"}
+    var automaticIcons:Boolean
+        get()=prefs.getBoolean(IconLibrary.AUTO_PREF,true)
+        set(value){ prefs.edit().putBoolean(IconLibrary.AUTO_PREF,value).apply() }
+    fun iconChoice(entry:AppEntry):String? =
+        IconLibrary.currentChoice(prefs.getString(IconLibrary.preference(entry.statusKey),null))
+    fun chooseIcon(entry:AppEntry, choice:String?){
+        require(entry.pkg.isNotBlank())
+        require(choice==null || choice==IconLibrary.ORIGINAL || IconLibrary.find(choice)!=null)
+        prefs.edit().putString(IconLibrary.preference(entry.statusKey),choice).apply()
+    }
+    fun tileIcon(id:String):Drawable? {
+        val entry=find(id)
+        val shortcut=builtinMap[id]
+        // Preserve live Metro shortcuts. A user's explicit choice also applies
+        // to their static symbol, while the store follows its actual app.
+        if(shortcut!=null && (entry==null || (id!="store" && iconChoice(entry)==null)))
+            return a.getDrawable(shortcut.icon)
+        return entry?.let{icon(it,true)} ?: shortcut?.let{a.getDrawable(it.icon)}
+    }
+    fun icon(entry:AppEntry,tile:Boolean=false):Drawable?{
+        if(entry.icon!=0)return tileIcon(entry.id)
+        val glyph=IconLibrary.resolve(entry.pkg,iconChoice(entry),automaticIcons)
+        return glyph?.let{a.getDrawable(glyphResource(it.key))} ?: originalIcon(entry,tile)
+    }
+    fun originalIcon(entry:AppEntry,tile:Boolean=false):Drawable?{
+        if(entry.icon!=0)return a.getDrawable(entry.icon)
+        val cacheKey=if(tile)"tile/${entry.id}" else entry.id
+        return icons[cacheKey]?.newDrawable(a.resources)?:runCatching{
+          val dpi=android.util.DisplayMetrics.DENSITY_XXXHIGH
+          val source=when{
+              entry.secondary -> entry.activity?.getBadgedIcon(dpi) ?: return null
+              tile -> runCatching{entry.activity?.getIcon(dpi)}.getOrNull()
+              else -> null
+          }
+          val d=source?:pm.getActivityIcon(ComponentName.unflattenFromString(entry.id)!!)
+          d.constantState?.let{icons.put(cacheKey,it)}
+          d
+        }.getOrNull()
+    }
+    fun openCopy(entry:AppEntry,details:Boolean=false):Boolean {
+        val info=entry.activity?:return false
+        if(!entry.secondary || info.user==Process.myUserHandle())return false
+        return runCatching {
+            // Never redirect a missing or rejected copy to the personal account.
+            val serial=users.getSerialNumberForUser(info.user)
+            if(serial<0 || AppInstance.id(info.componentName.flattenToShortString(),serial)!=entry.id)return false
+            if(details) launcher.startAppDetailsActivity(info.componentName,info.user,null,null)
+            else launcher.startMainActivity(info.componentName,info.user,null,null)
+            true
+        }.getOrDefault(false)
+    }
+    private fun contactList()=listOf(
+        Intent(Intent.ACTION_VIEW).setDataAndType(ContactsContract.Contacts.CONTENT_URI,ContactsContract.Contacts.CONTENT_TYPE),
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS),
+        Intent(Intent.ACTION_VIEW).setType(ContactsContract.Contacts.CONTENT_TYPE)
+    )
+    private fun openPicker(flags:Int)=runCatching{
+        a.startActivityForResult(Intent(Intent.ACTION_PICK).setType(ContactsContract.Contacts.CONTENT_TYPE).addFlags(flags),745)
+        true
+    }.getOrDefault(false)
+
+    private fun openPeople(flags:Int):Boolean{
+        if(prefs.getBoolean("people.picker",false))return openPicker(flags)
+        val custom=binding("people")
+        val dialPackage=runCatching{a.getSystemService(TelecomManager::class.java)?.defaultDialerPackage}.getOrNull()
+        // The default launcher activity of a combined phone/contacts package can be the dial pad.
+        // Prefer the contact directory action even for a hand-selected component.
+        for(intent in contactList()){
+            if(custom!=null)intent.setPackage(custom.pkg)
+            if(runCatching{a.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or flags));true}.getOrDefault(false))return true
+        }
+        if(custom!=null&&custom.pkg!=dialPackage&&custom.id!=find("phone")?.id)return launch(custom.id,flags)
+        return openPicker(flags)
+    }
+    fun launch(id:String,flags:Int=0):Boolean{
+        if(id=="people")return openPeople(flags)
+        if(id=="phone"&&binding(id)==null&&runCatching{
+            a.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or flags));true
+        }.getOrDefault(false))return true
+        val e=find(id)
+        if(e?.secondary==true)return openCopy(e)
+        if(AppInstance.secondary(id))return false
+        val c=ComponentName.unflattenFromString(e?.id?:id)
+        if(c!=null){
+            // LauncherApps has no Intent flags parameter. Retain it as fallback if the
+            // explicit launcher Intent cannot be started on this device.
+            fun systemLaunch()=runCatching{launcher.startMainActivity(c,Process.myUserHandle(),null,null)}.isSuccess
+            if(flags==0&&systemLaunch())return true
+            val main=Intent.makeMainActivity(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or flags)
+            if(runCatching{a.startActivity(main)}.isSuccess)return true
+            if(flags!=0&&systemLaunch())return true
+        }
+        val fallback=when(id){
+            "phone"->Intent(Intent.ACTION_DIAL)
+            "sms"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+            "mail"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL)
+            "photo"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
+            "camera"->Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            "web"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
+            "calendar"->Intent(Intent.ACTION_VIEW,ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(),System.currentTimeMillis()))
+            "clock"->Intent(AlarmClock.ACTION_SHOW_ALARMS)
+            "calc"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)
+            "music"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+            "files"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_FILES)
+            "store"->Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MARKET)
+            else->return false
+        }
+        return runCatching{a.startActivity(fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or flags));true}.getOrDefault(false)
+    }
+}

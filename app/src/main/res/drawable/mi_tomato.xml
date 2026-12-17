@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="168" android:viewportHeight="168">
+<!-- Adapted from Lawnicons, svgs/dragon_read.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-12" android:translateY="-12" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M18 50Q18 18 50 18H142Q174 18 174 50V150Q174 174 150 174H42Q18 174 18 150ZM28 110Q96 40 164 110V50Q164 28 142 28H140V61L124 51.5L108 61V28H50Q28 28 28 50ZM96 120Q90.6 111.9 90.6 105.31C90.6 95.85 101.4 95.85 101.4 105.31Q101.4 111.9 96 120ZM76.6 127.4Q66.8 125.2 62.7 120.1C56.35 112.9 63.91 105.65 70.74 112.35Q75.33 117.37 76.6 127.4ZM115.4 127.4Q125.2 125.2 129.3 120.1C135.65 112.9 128.09 105.65 121.26 112.35Q116.67 117.37 115.4 127.4ZM71 144Q63.06 149.26 55.57 149.26C46.51 149.26 46.51 138.74 55.57 138.74Q63.06 138.74 71 144ZM121 144Q128.94 149.26 136.43 149.26C145.49 149.26 145.49 138.74 136.43 138.74Q128.94 138.74 121 144Z"/>
+  </group>
+</vector>

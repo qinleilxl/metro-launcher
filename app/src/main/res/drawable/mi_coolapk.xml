@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="184" android:viewportHeight="184">
+<!-- Adapted from Lawnicons, svgs/coolapk.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-4" android:translateY="-4" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="18" android:pathData="m128 59l42 74m-42 -74s-28 74 -69 74m111 0c-16.658 -11.024 -29.836 -21.088 -40.724 -30M59 59c14.881 0 25.086 5.897 38.04 16.5M59 59a37 37 0 1 0 0 74"/>
+  </group>
+</vector>

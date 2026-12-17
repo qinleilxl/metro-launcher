@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="164" android:viewportHeight="164">
+<!-- Adapted from Lawnicons, svgs/google_calendar.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-14" android:translateY="-13" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M48.8 34.5Q54 20.4 70.1 20.4H121.9Q138 20.4 143.2 34.5Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M37.156 106C37.156 116.718 34.788 132.183 32.361 145.226C29.997 157.926 39.55 170 52.436 170H139.564C152.448 170 162.003 157.926 159.639 145.226C157.212 132.183 154.844 116.718 154.844 106S157.212 79.817 159.639 66.774C162.003 54.074 152.448 42 139.564 42H52.436C39.551 42 29.997 54.074 32.361 66.774C34.788 79.817 37.156 95.282 37.156 106ZM58.96 84.92C64.35 66.17 98.79 67.92 98.79 88.46Q98.79 98.5 89.65 103.77C105.34 109.8 104 137.74 78.55 137.74Q61.57 137.74 56.52 122.55L65.13 118.96Q68.34 128.77 78.73 128.77C95.08 128.77 95.14 108.72 78.85 108.72H71.9V100.05H78.58C92.8 100.05 92.3 80.49 78.91 80.49Q70.48 80.49 67.38 88.31ZM105.2 84.19L121.58 72.7H130.22V136.37H120.69V84.23L110.4 91.65Z"/>
+  </group>
+</vector>

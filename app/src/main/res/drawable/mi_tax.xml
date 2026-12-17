@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="184" android:viewportHeight="184">
+<!-- Adapted from Lawnicons, svgs/income_tax.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-4" android:translateY="-4" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="13" android:pathData="M96 170S29 147 29 41c24 0 67 -19 67 -19m0 148s67 -23 67 -129c-24 0 -67 -19 -67 -19"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="9" android:pathData="M77.667 54v58M64.833 79.375v27.569c0 .941 -.22 1.868 -.645 2.708L63 112m46.75 -12.688v7.632c0 .941 -.221 1.868 -.646 2.708L107.917 112m14.666 -25.375v19.937c0 3.004 2.463 5.438 5.5 5.438M90.5 81.187V112M64.833 54H90.5m12.833 0h6.417m12.833 0H129M64.833 66.688H90.5m12.833 0v19.937H123.5c3.038 0 5.5 -2.434 5.5 -5.438v-14.5h-25.667Z"/>
+  </group>
+</vector>

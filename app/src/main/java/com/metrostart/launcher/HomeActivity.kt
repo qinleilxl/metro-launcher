@@ -1,0 +1,561 @@
+package com.metrostart.launcher
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.*
+import android.content.pm.LauncherApps
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.view.inputmethod.InputMethodManager
+import android.widget.*
+import org.json.JSONArray
+import java.util.concurrent.Executors
+
+@Suppress("DEPRECATION")
+class HomeActivity:Activity(){
+    internal val prefs by lazy{getSharedPreferences("metro.v1",MODE_PRIVATE)}
+    internal val catalog by lazy{Catalog(this,prefs)}
+    internal val pictures by lazy{Pictures(this)}
+    internal val widgets by lazy{WidgetShelf(this)}
+    internal val album by lazy{Album(this)}
+    internal val deviceData by lazy{DeviceData(this)}
+    internal val weather by lazy { Weather(this) }
+    internal val accent get()=prefs.getInt("accent",colors[0])
+    internal val accentInk get()=palette.accentInk(accent)
+    internal lateinit var palette:MetroPalette
+        private set
+    internal lateinit var backgroundMode:BackgroundMode
+        private set
+    internal var wallVisible=false
+        private set
+    internal val board by lazy{Board(this)}
+    internal val pages by lazy{Pages(this)}
+    internal val io=Executors.newSingleThreadExecutor()
+    private val ui=Handler(Looper.getMainLooper())
+    private val root by lazy{FrameLayout(this)}
+    private val wallpaper by lazy{ImageView(this)}
+    internal val stackCubes=mutableMapOf<String,StackCube>()
+    private var dialogPage:View?=null
+    internal val gestureDialogs = mutableSetOf<AlertDialog>()
+    internal var refreshHomeGuide: ((Boolean) -> Unit)? = null
+    private var introduceHome = false
+    private val refreshHome = Runnable {
+        if (!active || isDestroyed || isFinishing) return@Runnable
+        val returned = consumeGuideVisit()
+        val visited = returned == GuideReturn.NAVIGATION
+        val first = introduceHome
+        introduceHome = false
+        dialogPage?.findViewWithTag<TextView>("homeStatus")?.text = homeCaption()
+        val update = refreshHomeGuide
+        if (update != null) update(visited)
+        else if (gestureDialogs.isEmpty() && (visited ||
+            (returned == GuideReturn.HOME && homeStatus().selected) ||
+            (first && dialogPage == null && !homeStatus().selected)))
+            defaultHome(visited)
+    }
+    private var active=false
+    internal var charge:Int?=null
+        private set
+    internal var charging=false
+        private set
+    internal var freeSpace:String?=null
+        private set
+    internal var ringMode:String?=null
+        private set
+    internal var nextAlarm:String?=null
+        private set
+    private fun refreshStatus(){
+        val battery=getSystemService(android.os.BatteryManager::class.java)
+        charge=battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}
+        charging=battery?.isCharging==true
+        freeSpace=runCatching{
+            val space=StatFs(Environment.getDataDirectory().path)
+            android.text.format.Formatter.formatShortFileSize(this,space.availableBytes)
+        }.getOrNull()
+        ringMode=runCatching {
+            val audio=getSystemService(android.media.AudioManager::class.java)?:return@runCatching null
+            when(audio.ringerMode){
+                android.media.AudioManager.RINGER_MODE_SILENT -> "静音"
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> "振动"
+                android.media.AudioManager.RINGER_MODE_NORMAL -> {
+                    val ring=android.media.AudioManager.STREAM_RING
+                    val max=audio.getStreamMaxVolume(ring).coerceAtLeast(1)
+                    "铃声 ${100*audio.getStreamVolume(ring)/max}%"
+                }
+                else -> null
+            }
+        }.getOrNull()
+        nextAlarm=runCatching{
+            getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock?.triggerTime
+                ?.takeIf{it>System.currentTimeMillis()}?.let{at->
+                    val d=java.util.Date(at)
+                    val day=java.text.SimpleDateFormat("EEE",java.util.Locale.CHINA).format(d)
+                    day+" "+android.text.format.DateFormat.getTimeFormat(this).format(d)
+                }
+        }.getOrNull()
+    }
+    private var tick=0
+    private var lastScan=0L
+    private var wasAway=false
+    private var pendingFaces=false
+    private val tileMotion by lazy { TileMotion(root) {
+        if(pendingFaces&&!isDestroyed)refreshCatalogFaces()
+    } }
+    internal fun refreshCatalogFaces(){
+        pendingFaces=false
+        board.refreshFaces()
+        pages.apps.update()
+        (dialogPage as? FolderPage)?.refresh()
+        syncPreviewTargets()
+    }
+    private val scan=Runnable{
+        if(!isDestroyed){
+            lastScan=SystemClock.elapsedRealtime()
+            io.execute {
+                val data=runCatching{catalog.scan()}.getOrNull()
+                runOnUiThread{
+                    if(!isDestroyed&&data!=null){
+                        catalog.apply(data)
+                        // Rebinding a holder also resets its alpha. Wait until the wave releases it.
+                        if(tileMotion.running)pendingFaces=true else refreshCatalogFaces()
+                    }
+                }
+            }
+        }
+    }
+    private val changes=object:LauncherApps.Callback(){
+        fun rescan(){ui.removeCallbacks(scan);ui.postDelayed(scan,300)}
+        override fun onPackageAdded(pkg:String,user:UserHandle){rescan()}
+        override fun onPackageRemoved(pkg:String,user:UserHandle){rescan()}
+        override fun onPackageChanged(pkg:String,user:UserHandle){rescan()}
+        override fun onPackagesAvailable(pkgs:Array<String>,user:UserHandle,replacing:Boolean){rescan()}
+        override fun onPackagesUnavailable(pkgs:Array<String>,user:UserHandle,replacing:Boolean){rescan()}
+    }
+    private val timer=object:Runnable{
+        override fun run(){
+            if(!active)return
+            tick++
+            if (tick%15==0 && dialogPage!=null) updateNotificationStatus()
+            if(!board.editing&&(dialogPage==null||dialogPage is FolderPage)&&!pages.drawer){
+                if(tick%15==0)refreshStatus()
+                if(tick%60==0 && dialogPage == null) {
+                    weather.refreshIfDue()
+                    weatherChanged()
+                }
+                val animate=ValueAnimator.areAnimatorsEnabled()
+                val motion=animate&&prefs.getBoolean("live",true)
+                for(f in (dialogPage as? FolderPage)?.faces() ?: faces()){
+                    if(!tileMotion.running && f.advancePreview(animate))continue
+                    if(motion&&!tileMotion.running&&(f.key=="people"&&tick%5==0||f.key=="photo"&&tick%12==0))f.pulse()
+                    if(f.key=="clock"||f.key=="calendar"||(tick%15==0&&(f.key=="battery"||f.key=="files"||f.key=="settings"||f.key !in builtinMap)))f.invalidate()
+                }
+            }
+
+            ui.postDelayed(this,1000)
+        }
+    }
+    private fun isLight(config:Configuration) =
+        backgroundMode.isLight((config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+
+    private var pendingTheme=false
+    internal fun selectBackground(mode:BackgroundMode){
+        if(mode == backgroundMode)return
+        backgroundMode=mode
+        prefs.edit().putString("backgroundMode",mode.name).apply()
+        pendingTheme=false
+        if(palette.light!=isLight(resources.configuration))recreate()
+    }
+    override fun onConfigurationChanged(newConfig:Configuration){
+        super.onConfigurationChanged(newConfig)
+        pendingTheme=palette.light!=isLight(newConfig)
+        applyPendingTheme()
+    }
+    // A scheduled night change must not discard an unsaved edit or a dialog
+    // (for example, a half-entered API key). Wait until the user finishes.
+    private val refreshTheme=Runnable{
+        if(pendingTheme && active && hasWindowFocus() && !board.editing && !pages.apps.multi &&
+            (dialogPage==null || settingsScroll()!=null) && !isFinishing && !isDestroyed){
+            pendingTheme=false
+            recreate()
+        }
+    }
+    internal fun applyPendingTheme(){
+        if(pendingTheme){
+            ui.removeCallbacks(refreshTheme)
+            ui.post(refreshTheme)
+        }
+    }
+    private fun settingsScroll()=dialogPage?.findViewWithTag<ScrollView>("settingsScroll")
+    // Keep only data across theme recreation. No old views or Activity references.
+    private data class Position(val board:Board.Session, val cubes:Map<String,StackCube>,
+                                val drawer:AppsPane.Position?, val settingsY:Int?)
+    override fun onRetainNonConfigurationInstance():Any =
+        Position(board.session(),stackCubes.toMap(),if(pages.drawer)pages.apps.position() else null,settingsScroll()?.scrollY)
+
+    override fun onCreate(state:Bundle?){
+        introduceHome = state == null && !prefs.contains("deviceOnlyV2") && !prefs.contains("layout") &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER) && !intent.hasCategory(Intent.CATEGORY_HOME)
+        val savedMode=prefs.getString("backgroundMode",null)
+        backgroundMode=BackgroundMode.read(savedMode,prefs.contains("deviceOnlyV2")||prefs.contains("layout"))
+        if(savedMode!=backgroundMode.name)prefs.edit().putString("backgroundMode",backgroundMode.name).apply()
+        palette=MetroPalette(isLight(resources.configuration))
+        setTheme(if(palette.light) R.style.MetroLight else R.style.Metro)
+        super.onCreate(state)
+        val position=lastNonConfigurationInstance as? Position
+        // Android may recreate Home after reclaiming its process behind another app.
+        wasAway=position==null && intent.hasCategory(Intent.CATEGORY_HOME)
+        // Preserve the previous master animation choice when splitting the switches.
+        if(!prefs.contains("launchFlip")){
+            val wasEnabled=prefs.getBoolean("live",true)
+            prefs.edit().putBoolean("launchFlip",wasEnabled).putBoolean("returnFlip",wasEnabled).apply()
+        }
+        // Preserve user media, notes and coordinates from 0.1; discard unavailable demo backgrounds.
+        if(!prefs.getBoolean("deviceOnlyV2",false)){
+            val changes=prefs.edit().putBoolean("deviceOnlyV2",true)
+            if(prefs.getString("wall","")!="localWall")changes.remove("wall")
+            for(key in listOf("temperature","coords","condition","city","updated"))changes.remove(key)
+            changes.apply()
+        }
+        // Old builds could show a second lock screen after the real keyguard.
+        if (prefs.contains("cover.enabled") || prefs.contains("cover.wall") ||
+            prefs.contains("cover.music") || prefs.contains("cover.counts") || prefs.contains("cover.pos")) {
+            prefs.edit().remove("cover.enabled").remove("cover.wall").remove("cover.music")
+                .remove("cover.counts").remove("cover.pos").apply()
+        }
+        root.setBackgroundColor(palette.background)
+        window.setBackgroundDrawable(ColorDrawable(palette.background))
+        window.statusBarColor=palette.background
+        window.navigationBarColor=palette.background
+        if(Build.VERSION.SDK_INT>=29){
+            window.isStatusBarContrastEnforced=false
+            window.isNavigationBarContrastEnforced=false
+        }
+        if(Build.VERSION.SDK_INT>=30){
+            window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener{v,insets->
+                val p=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(p.left,p.top,p.right,p.bottom)
+                insets
+            }
+        }else if(palette.light){
+            window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        wallpaper.scaleType=ImageView.ScaleType.CENTER_CROP
+        wallpaper.alpha=.72f
+        root.addView(wallpaper,FILL,FILL)
+        board.rules=TileRules(catalog::pinKey)
+        board.canGroup=catalog::canGroup
+        board.face={tile->when{
+            tile.id.startsWith("widget:")->widgets.view(tile)
+            tile.folder->FolderFace(this,tile)
+            tile.stack->StackFace(this,tile)
+            else->TileFace(this,tile)
+        }}
+        board.onOpen={tile,holder->
+            when{
+                tile.folder->showPage(FolderPage(this,tile))
+                tile.stack->open(((holder as ViewGroup).getChildAt(0) as StackFace).key,fromTile=true)
+                else->open(tile.id,fromTile=true)
+            }
+        }
+        board.onConfigure=::configureTile
+        board.onEdit={editing->
+            syncPreviewTargets()
+            if(!editing){
+                applyPendingTheme()
+                if(active)weather.refreshIfDue()
+            }
+        }
+        board.onRemoveFace=::removeStackApp
+        board.onApps={pages.go(true)}
+        board.onSettings={settings()}
+        board.onSave=::save
+        board.accent=accent
+        if(position!=null)stackCubes.putAll(position.cubes)
+        board.load(load())
+        widgets.cleanup(board.tiles)
+        root.addView(pages,FILL,FILL);setContentView(root)
+        // PhoneWindow needs an installed decor view before it can supply the controller.
+        if(Build.VERSION.SDK_INT>=30){
+            val bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if(palette.light)bars else 0,bars)
+        }
+        updateWall()
+        if(position!=null){
+            board.restore(position.board)
+            position.drawer?.let{pages.go(true,false);pages.apps.restore(it)}
+            position.settingsY?.let{settings(it)}
+        } else board.restoreOffset(prefs.getInt("boardOffset", 0))
+        runCatching{getSystemService(LauncherApps::class.java)?.registerCallback(changes,ui)}
+        scan.run()
+    }
+    private fun save(items:List<Tile>){
+        val arr=JSONArray()
+        items.forEach{
+            val row=JSONArray().put(it.id).put(it.size).put(it.x).put(it.y)
+            if(it.folder||it.stack)row.put(JSONArray(it.members)).put(it.title)
+            arr.put(row)
+        }
+        stackCubes.keys.retainAll(items.filter{it.stack}.map{it.id}.toSet())
+        prefs.edit().putString("layout",arr.toString()).apply()
+        syncPreviewTargets()
+        album.sync()
+    }
+    private fun load()=runCatching{
+        val arr=JSONArray(prefs.getString("layout",null)?:return@runCatching initialTiles())
+        (0 until arr.length()).mapNotNull{i->
+            val row=arr.optJSONArray(i)?:return@mapNotNull null
+            val t=Tile(row.optString(0),row.optString(1,"m"),row.optInt(2,-1),row.optInt(3,-1))
+            if(!t.folder&&!t.stack)t else{
+                val members=row.optJSONArray(4)?:return@mapNotNull null
+                TileGrid.group(t.id,row.optString(5),(0 until members.length()).map{members.optString(it)},t,legacy=true)
+            }
+        }
+    }.getOrElse{initialTiles()}
+    internal fun reset(){
+        val list=initialTiles()
+        board.load(list);save(board.tiles);widgets.cleanup(board.tiles)
+        home();board.top()
+    }
+    internal fun updateWall(){
+        val bitmap=if(prefs.getBoolean("showWall",true))pictures.get(prefs.getString("wall","").orEmpty()) else null
+        wallVisible=bitmap!=null
+        val cut=prefs.getBoolean("windowTiles",true)
+        board.cutout=if(cut)bitmap else null
+        wallpaper.setImageBitmap(if(cut)null else bitmap)
+        widgets.refreshTheme()
+        board.accent=accent;pages.apps.update();invalidateFaces()
+    }
+    private fun contentViews()=board.tileViews().mapNotNull{(it as? ViewGroup)?.getChildAt(0)}
+    private fun faces()=contentViews().mapNotNull{if(it is StackFace)it.current else it as? TileFace}+
+        (dialogPage as? FolderPage)?.faces().orEmpty()
+    internal fun invalidateFaces(){
+        for(f in faces())f.refreshNotice()
+        for(f in contentViews())if(f is FolderFace||f is StackFace)f.invalidate()
+    }
+    // Limit notification text to the unlocked foreground and eligible tile packages.
+    // Closed folders carry only a count. A cube may expose any of its app faces.
+    internal fun syncPreviewTargets(){
+        val folder = dialogPage as? FolderPage
+        if (!active || board.editing || pages.drawer || (dialogPage != null && folder == null) ||
+            !previewsEnabled || getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false) {
+            LiveFeed.showPreviewsFor(emptySet())
+            faces().forEach { it.clearPreview() }
+            return
+        }
+        val ids = folder?.members ?: board.tiles.filter { it.canPreview }.flatMap {
+            if (it.stack) it.members else listOf(it.id)
+        }
+        val blocked = hiddenPreviews
+        val targets = ids.mapNotNullTo(mutableSetOf()) { id ->
+            val entry = catalog.find(id) ?: return@mapNotNullTo null
+            if (entry.secondary || entry.pkg in blocked) return@mapNotNullTo null
+            if (id == "people" && catalog.pinKey(id) == "action:contacts") null else entry.pkg
+        }
+        LiveFeed.showPreviewsFor(targets)
+    }
+    internal fun updateNotificationStatus(){
+        val page=dialogPage?:return
+        page.findViewWithTag<TextView>("listenerStatus")?.text=listenerStatus()
+        page.findViewWithTag<TextView>("previewStatus")?.text=previewStatus()
+    }
+    internal fun weatherChanged() {
+        faces().filter { it.key == "weather" }.forEach { it.invalidate() }
+        dialogPage?.findViewWithTag<TextView>("weatherStatus")?.text = weather.status()
+    }
+    internal fun refreshGestureStatus(){
+        dialogPage?.findViewWithTag<TextView>("gestureStatus")?.text=gestureStatus()
+    }
+    internal fun hideKeyboard(){
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken,0)
+    }
+    internal fun closePage(){
+        val v=dialogPage?:return
+        hideKeyboard();root.removeView(v);dialogPage=null
+        pages.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        syncPreviewTargets()
+        applyPendingTheme()
+    }
+    internal fun showPage(v:View,animate:Boolean=true){
+        closePage();hideKeyboard()
+        pages.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        v.isClickable=true;v.isFocusableInTouchMode=true
+        root.addView(v,FILL,FILL);dialogPage=v;v.requestFocus()
+        syncPreviewTargets()
+        if(!animate)return
+        v.translationX=root.width*.3f
+        v.alpha=0f
+        v.animate().alpha(1f).translationY(0f).translationX(0f).setDuration(190).start()
+    }
+    internal fun home(){
+        gestureDialogs.toList().asReversed().forEach { it.dismiss() }
+        // HOME is also delivered when another app hands the user back to us.
+        closePage();board.finishEdit();pages.go(false,false)
+    }
+    internal fun pin(id:String,size:String="m"){
+        closePage();pages.go(false,false);board.pin(id,size)
+    }
+    internal fun external(intent:Intent):Boolean=runCatching{
+        startActivity(intent)
+        true
+    }.getOrElse{toast("该设备没有提供此入口");false}
+
+    internal fun open(id:String,fromTile:Boolean=false){
+        if(!active||isFinishing||isDestroyed||tileMotion.leaving)return
+        tileMotion.finish()
+        when(id){
+            "theme"->{settings();return}
+            "note"->{memo(false);return}
+            "weather" -> {
+                if (weather.localOnly && catalog.find(id) == null) {
+                    bind(id, missing = true)
+                    return
+                }
+                if (!weather.localOnly && (!weather.enabled || catalog.find(id) == null)) {
+                    weatherSettings(fromTile = true)
+                    return
+                }
+            }
+        }
+        if(fromTile)playTiles{launch(id)} else launch(id)
+    }
+
+    private fun launch(id:String):Boolean {
+        if(!active||isFinishing||isDestroyed)return false
+        // Only a completed Metro flip requests a cut. Direct launches retain system motion.
+        val flags=if(tileMotion.dispatched)Intent.FLAG_ACTIVITY_NO_ANIMATION else 0
+        if(id=="settings")return external(Intent(Settings.ACTION_SETTINGS).addFlags(flags))
+        if(id=="battery")return external(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(flags))
+        if(catalog.launch(id,flags))return true
+        if(AppInstance.secondary(id))toast("分身不可用，请检查系统的应用分身设置")
+        else if(id in assignable)bind(id,true)
+        else if(board.tiles.none{it.id==id})toast("应用已不可用，请编辑磁贴移除或更换")
+        else choose("应用已不可用",listOf("从开始屏幕取消固定")){board.unpin(id)}
+        return false
+    }
+
+    private fun playTiles(launch:(()->Boolean)?=null){
+        val page=dialogPage
+        val key=if(launch==null)"returnFlip" else "launchFlip"
+        if(board.editing||pages.drawer||page!=null&&page !is FolderPage||
+            !prefs.getBoolean(key,true)||!ValueAnimator.areAnimatorsEnabled()){
+            launch?.invoke()
+            return
+        }
+        if(page is FolderPage)tileMotion.play(page.motionTiles(),listOf(page.getChildAt(0)),launch)
+        else tileMotion.play(board.motionTiles(),board.motionFooter(),launch)
+    }
+    override fun dispatchTouchEvent(event:MotionEvent):Boolean {
+        if(tileMotion.leaving)return true
+        // Commit hit rectangles before the first tap, swipe or long press on return.
+        if(event.actionMasked==MotionEvent.ACTION_DOWN)tileMotion.finish()
+        return super.dispatchTouchEvent(event)
+    }
+    override fun onEnterAnimationComplete(){
+        super.onEnterAnimationComplete()
+        tileMotion.entered()
+    }
+    override fun onWindowFocusChanged(focus:Boolean){
+        super.onWindowFocusChanged(focus)
+        tileMotion.focusChanged(focus)
+        if(focus)applyPendingTheme()
+        if(active)syncPreviewTargets()
+    }
+    override fun onStart(){
+        super.onStart()
+        LiveFeed.onUpdate={invalidateFaces();updateNotificationStatus()}
+        widgets.listen(true)
+    }
+    override fun onResume(){
+        super.onResume()
+        active=true;tileMotion.finish(keepHidden=wasAway);syncPreviewTargets();LiveFeed.resume(this);refreshStatus()
+        weather.resume()
+        if (dialogPage == null && !pages.drawer && !board.editing) weather.refreshIfDue()
+        invalidateFaces();updateNotificationStatus()
+        // Some ROMs update the default app after delivering the role result.
+        ui.removeCallbacks(refreshHome)
+        ui.postDelayed(refreshHome, 350)
+        refreshGestureStatus()
+        if(SystemClock.elapsedRealtime()-lastScan>60000)scan.run()
+        deviceData.resume();album.resume();ui.postDelayed(timer,1000)
+        if(wasAway){
+            wasAway=false
+            if(board.isLaidOut)revealHome(true) else board.addOnLayoutChangeListener(object:View.OnLayoutChangeListener{
+                override fun onLayoutChange(v:View,l:Int,t:Int,r:Int,b:Int,ol:Int,ot:Int,or:Int,ob:Int){
+                    v.removeOnLayoutChangeListener(this)
+                    if(active&&!tileMotion.running)revealHome(true)
+                }
+            })
+        }else revealHome(false)
+    }
+    private fun revealHome(animate:Boolean){
+        // Set the first return pose before showing the container, in the same draw.
+        if(animate)playTiles()
+        root.alpha=1f
+    }
+    override fun onPause(){
+        ui.removeCallbacks(refreshHome)
+        // HOME activities can be recreated without saved instance state after process death.
+        if(board.isLaidOut && !board.editing && board.offset != prefs.getInt("boardOffset",0))
+            prefs.edit().putInt("boardOffset",board.offset).apply()
+        if(tileMotion.dispatched)wasAway=true
+        tileMotion.paused()
+        active=false;weather.pause();syncPreviewTargets();deviceData.pause();album.pause();ui.removeCallbacks(timer);super.onPause()
+    }
+    override fun onStop(){
+        // A real departure, not a focus change from a dialog or another Home press.
+        wasAway=getSystemService(PowerManager::class.java)?.isInteractive==true
+        // Release hardware layers behind the empty exit frame. Only revealHome uncovers them.
+        tileMotion.finish(keepHidden=tileMotion.dispatched)
+        LiveFeed.onUpdate=null;widgets.listen(false);super.onStop()
+    }
+    override fun onDestroy(){
+        gestureDialogs.toList().forEach { it.dismiss() }
+        runCatching{getSystemService(LauncherApps::class.java)?.unregisterCallback(changes)}
+        pendingFaces=false;tileMotion.finish()
+        weather.close();deviceData.close();album.close();io.shutdownNow();ui.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);tileMotion.finish(keepHidden=wasAway);home()}
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onBackPressed(){
+        if(tileMotion.leaving){tileMotion.finish();return}
+        tileMotion.finish()
+        when{
+            dialogPage is IconGallery->(dialogPage as IconGallery).back()
+            dialogPage!=null->closePage()
+            board.editing->board.finishEdit()
+            pages.drawer->{if(!pages.apps.clearSearch())pages.go(false)}
+            board.getChildAt(0).canScrollVertically(-1)->board.top()
+            else->{
+                val homeIntent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                val current=homeIntent.resolveActivity(packageManager)?.packageName
+                if(current!=packageName&&current!=null&&current!="android")moveTaskToBack(true)
+            }
+        }
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==740||requestCode==741)deviceData.permissionsResult(requestCode)
+        if(requestCode in 742..744)album.permissionResult(requestCode)
+        if(requestCode==Weather.LOCATION_PERMISSION)weather.permissionResult()
+    }
+    override fun onActivityResult(request:Int,result:Int,data:Intent?){
+        super.onActivityResult(request,result,data)
+        when(request){
+            REQUEST_DEFAULT_HOME -> if (result != RESULT_OK && !homeStatus().selected)
+                toast("可在系统的「默认应用」中选择桌面")
+            745->if(result==RESULT_OK){
+                data?.data?.takeIf{it.scheme=="content"&&it.authority in setOf("com.android.contacts","contacts")}?.let{uri->
+                    external(Intent(Intent.ACTION_VIEW,uri))
+                }
+            }
+            710,711->widgets.result(request,result)
+            720,721->if(result==RESULT_OK&&data!=null)importPictures(data,request==720)
+        }
+    }
+}

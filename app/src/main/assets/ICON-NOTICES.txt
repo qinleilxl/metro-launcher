@@ -1,0 +1,586 @@
+Metro Launcher · icons for identifying installed apps. Trademarks remain with their respective owners.
+White vector adaptations.
+
+Simple Icons 16.28.0 — https://github.com/simple-icons/simple-icons/tree/16.28.0
+# CC0 1.0 Universal
+
+## Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer exclusive Copyright and Related Rights (defined below) upon the creator and subsequent owner(s) (each and all, an “owner”) of an original work of authorship and/or a database (each, a “Work”).
+
+Certain owners wish to permanently relinquish those rights to a Work for the purpose of contributing to a commons of creative, cultural and scientific works (“Commons”) that the public can reliably and without fear of later claims of infringement build upon, modify, incorporate in other works, reuse and redistribute as freely as possible in any form whatsoever and for any purposes, including without limitation commercial purposes. These owners may contribute to the Commons to promote the ideal of a free culture and the further production of creative, cultural and scientific works, or to gain reputation or greater distribution for their Work in part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any expectation of additional consideration or compensation, the person associating CC0 with a Work (the “Affirmer”), to the extent that he or she is an owner of Copyright and Related Rights in the Work, voluntarily elects to apply CC0 to the Work and publicly distribute the Work under its terms, with knowledge of his or her Copyright and Related Rights in the Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be protected by copyright and related or neighboring rights (“Copyright and Related Rights”). Copyright and Related Rights include, but are not limited to, the following:
+    1. the right to reproduce, adapt, distribute, perform, display, communicate, and translate a Work;
+    2. moral rights retained by the original author(s) and/or performer(s);
+    3. publicity and privacy rights pertaining to a person’s image or likeness depicted in a Work;
+    4. rights protecting against unfair competition in regards to a Work, subject to the limitations in paragraph 4(i), below;
+    5. rights protecting the extraction, dissemination, use and reuse of data in a Work;
+    6. database rights (such as those arising under Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, and under any national implementation thereof, including any amended or successor version of such directive); and
+    7. other similar, equivalent or corresponding rights throughout the world based on applicable law or treaty, and any national implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention of, applicable law, Affirmer hereby overtly, fully, permanently, irrevocably and unconditionally waives, abandons, and surrenders all of Affirmer’s Copyright and Related Rights and associated claims and causes of action, whether now known or unknown (including existing as well as future claims and causes of action), in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the “Waiver”). Affirmer makes the Waiver for the benefit of each member of the public at large and to the detriment of Affirmer’s heirs and successors, fully intending that such Waiver shall not be subject to revocation, rescission, cancellation, termination, or any other legal or equitable action to disrupt the quiet enjoyment of the Work by the public as contemplated by Affirmer’s express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason be judged legally invalid or ineffective under applicable law, then the Waiver shall be preserved to the maximum extent permitted taking into account Affirmer’s express Statement of Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby grants to each affected person a royalty-free, non transferable, non sublicensable, non exclusive, irrevocable and unconditional license to exercise Affirmer’s Copyright and Related Rights in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the “License”). The License shall be deemed effective as of the date CC0 was applied by Affirmer to the Work. Should any part of the License for any reason be judged legally invalid or ineffective under applicable law, such partial invalidity or ineffectiveness shall not invalidate the remainder of the License, and in such case Affirmer hereby affirms that he or she will not (i) exercise any of his or her remaining Copyright and Related Rights in the Work or (ii) assert any associated claims and causes of action with respect to the Work, in either case contrary to Affirmer’s express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+    1. No trademark or patent rights held by Affirmer are waived, abandoned, surrendered, licensed or otherwise affected by this document.
+    2. Affirmer offers the Work as-is and makes no representations or warranties of any kind concerning the Work, express, implied, statutory or otherwise, including without limitation warranties of title, merchantability, fitness for a particular purpose, non infringement, or the absence of latent or other defects, accuracy, or the present or absence of errors, whether or not discoverable, all to the greatest extent permissible under applicable law.
+    3. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person’s Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
+    4. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.
+
+For more information, please see <https://creativecommons.org/publicdomain/zero/1.0>.
+
+# Disclaimer
+
+Simple Icons asks that its users read this disclaimer fully before including an icon in their project.
+
+## Licenses, Copyrights & Trademarks
+
+> **Important**\
+> The addition of licenses to Simple Icons is an ongoing project. Hence, the absence of license data for a particular icon does not imply that the icon is not released under a license.
+
+<!-- markdownlint-disable-next-line no-blanks-blockquote -->
+
+> **Note**\
+> Simple Icons is released under CC0 - though that doesn't mean to imply that all icons within the project are also CC0. Please see individual licenses where available.
+
+Simple Icons provides data on the license under which icons are available. We ask users to carefully consider this when using an icon. As licenses are subject to change we also ask our users to regularly check if the license of the icons they use have been changed.
+
+The license under which an icon is available can be found in the icon's entry in the JSON data file in the NPM and Packagist packages, or through the license link on the icon's card on [the Simple Icons website].
+
+As we rely largely on our community to help us keep Simple Icons up-to-date, the license data for an icon may be outdated. If you find that the license data provided is outdated, please [submit an issue][icon-outdated-issues] to [the Simple Icons GitHub repository].
+
+If an icon includes a registered trademark (`®`) or trademark symbol (`™`) the recommendations outlined in [the Simple Icons Contributing Guidelines] are followed to decide whether to include the symbol or not.
+
+Simple Icons cannot be held responsible for any legal activity raised by a brand, or users of the package. We ask that our users seek the correct permissions to use the icons relevant to their project.
+
+## Brand Guidelines
+
+> **Note**\
+> The addition of guidelines to Simple Icons is an ongoing project. In the meantime, users of Simple Icons are instead encouraged to check the `source` URL as, in some cases, the icon will have been sourced from official guidelines. The lack of a `guidelines` entry for a particular brand does not imply that the brand has no guidelines.
+
+Simple Icons provides a link to a brand's _branding guidelines_ (or similar) if the brand provides one. We ask our users read these guidelines and ensure their usage of the brand's icon is in accordance with them. As guidelines are subject to change we also ask our users to regularly check if the brand guidelines of the icons they use have been updated.
+
+The brand guidelines can be found in the icon's entry in the JSON data file in the NPM and Packagist packages, or through the "Brand Guidelines" link on the icon's card on [the Simple Icons website].
+
+As we rely largely on our community to help us keep Simple Icons up-to-date, the guidelines link for a brand may be outdated. If you find that the guidelines are outdated, please [submit an issue][icon-outdated-issues] to [the Simple Icons GitHub repository].
+
+## Update of Brands
+
+Should a brand wish for their icon or data to be updated, please [submit an issue][icon-outdated-issues] to [the Simple Icons GitHub repository]. In the issue, please explain your affiliation with the company and reasons for the update. We generally release updates once a week, but can make exceptions for immediate updates of brands.
+
+## Removal of Brands
+
+Should a brand wish for their icon to be removed from the package, contact `removals at simpleicons dot org` explaining your affiliation with the company, and reasons for removal. Alternatively, it is also possible to [submit an issue][removal-issues] on [the Simple Icons GitHub repository] with the same information. We generally remove icons that no longer [meet our criteria] twice a year in our major releases - but can occasionally make exceptions for immediate removal of brands.
+
+The pull request of icon removal must be submitted by the Simple Icons maintainer.
+
+[meet our criteria]: https://github.com/simple-icons/simple-icons/blob/develop/CONTRIBUTING.md#requesting-an-icon
+[icon-outdated-issues]: https://github.com/simple-icons/simple-icons/issues/new?assignees=&labels=update+icon%2Fdata&template=icon_update.yml&title=Update%3A+
+[removal-issues]: https://github.com/simple-icons/simple-icons/issues/new?assignees=&labels=breaking+change&template=icon_removal.yml&title=Remove%3A+
+[the simple icons contributing guidelines]: https://github.com/simple-icons/simple-icons/blob/develop/CONTRIBUTING.md#icon-guidelines
+[the simple icons github repository]: https://github.com/simple-icons/simple-icons
+[the simple icons website]: https://simpleicons.org/
+
+The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License. https://creativecommons.org/licenses/by/3.0/
+
+Ant Design Icons · @ant-design/icons-svg 4.4.2 https://github.com/ant-design/ant-design-icons
+MIT LICENSE
+
+Copyright (c) 2018-present Ant UED, https://xtech.antfin.com/
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Sources
+Simple Icons · wechat · https://wechat.design/tool/brand
+Simple Icons · tiktok · https://tiktok.com
+Simple Icons · sinaweibo · https://en.wikipedia.org/wiki/Sina_Weibo
+Simple Icons · neteasecloudmusic · https://y.music.163.com/m
+Ant Design Icons · chatgpt · icons-svg/outlined/open-a-i.svg
+Simple Icons · mistralai · https://chat.mistral.ai
+Simple Icons · googlechrome · https://www.google.com/chrome
+Simple Icons · google · https://partnermarketinghub.withgoogle.com
+Simple Icons · youtube · https://www.youtube.com/howyoutubeworks/resources/brand-resources/#logos-icons-and-colors
+Simple Icons · googledrive · https://developers.google.com/drive/web/branding
+Simple Icons · telegram · https://telegram.org/tour/screenshots
+Simple Icons · whatsapp · https://about.meta.com/brand/resources/whatsapp/whatsapp-brand
+Simple Icons · instagram · https://about.meta.com/brand/resources/instagram
+Simple Icons · x · https://x.com
+Simple Icons · threads · https://www.meta.com/brand/resources/instagram/threads
+Simple Icons · messenger · https://about.meta.com/brand/resources/facebook/messenger-icon
+Simple Icons · discord · https://discord.com/branding
+Simple Icons · signal · https://signal.org/brand
+Simple Icons · line · https://line.me/en/logo
+Simple Icons · snapchat · https://www.snapchat.com/brand-guidelines
+Simple Icons · reddit · https://www.redditinc.com/brand
+Simple Icons · pinterest · https://business.pinterest.com/en/brand-guidelines
+Simple Icons · kakaotalk · https://commons.wikimedia.org/wiki/File:KakaoTalk_logo.svg
+Simple Icons · v2ex · https://www.v2ex.com
+Simple Icons · tinder · https://www.gotinder.com/press
+Ant Design Icons · yuque · icons-svg/outlined/yuque.svg
+Simple Icons · notion · https://www.notion.so
+Simple Icons · evernote · https://evernote.com/about-us
+Simple Icons · ticktick · https://ticktick.com
+Simple Icons · todoist · https://doist.com/press
+Simple Icons · dropbox · https://www.dropbox.com/branding
+Simple Icons · zoom · https://brand.zoom.us/media-library/
+Simple Icons · trello · https://atlassian.design/resources/logo-library
+Simple Icons · figma · https://www.figma.com/using-the-figma-brand/
+Simple Icons · googleearth · https://earth.google.com/web/
+Simple Icons · youtubemusic · https://partnermarketinghub.withgoogle.com/#/brands
+Simple Icons · spotify · https://developer.spotify.com/documentation/general/design-and-branding/#using-our-logo
+Simple Icons · applemusic · https://www.apple.com/itunes/marketing-on-music/identity-guidelines.html#apple-music-icon
+Simple Icons · netflix · https://brand.netflix.com/en/assets/logos
+Simple Icons · twitch · https://brand.twitch.tv
+Simple Icons · vlcmediaplayer · https://code.videolan.org/videolan/vlc/-/blob/1ce7f686ee17a028d2d79627ae69f22d905f2e23/extras/package/macosx/asset_sources/vlc_app_icon.svg
+Simple Icons · plex · https://brand.plex.tv
+Simple Icons · shazam · https://shazam.com
+Simple Icons · soundcloud · https://press.soundcloud.com
+Simple Icons · duolingo · https://design.duolingo.com
+Simple Icons · googlenews · https://partnermarketinghub.withgoogle.com/brands/google-news/
+Simple Icons · uber · https://assets.uber.com/d/k4nuxdZ8MC7E/logos/collection/151
+Simple Icons · airbnb · https://www.airbnb.com
+Simple Icons · tesla · https://www.tesla.com/tesla-gallery
+Simple Icons · mcdonalds · https://www.mcdonalds.com/gb/en-gb/newsroom.html
+Simple Icons · starbucks · https://starbucks.com
+Simple Icons · strava · https://itunes.apple.com/us/app/strava-running-and-cycling-gps/id426826309
+Simple Icons · paypal · https://www.paypal.com/us
+Simple Icons · ebay · https://go.developer.ebay.com/logos
+Simple Icons · firefoxbrowser · https://mozilla.design/firefox/logos-usage/
+Simple Icons · github · https://github.com/logos
+Simple Icons · gitlab · https://about.gitlab.com/press/press-kit/
+Simple Icons · gitee · https://gitee.com/about_us
+Simple Icons · bitwarden · https://bitwarden.com/brand
+Simple Icons · openvpn · https://openvpn.net
+Simple Icons · vivo · https://www.vivo.com
+Simple Icons · xiaomi · https://www.mi.com/global
+Simple Icons · huawei · https://e.huawei.com/ph/material/partner/0a72728b864949c48b22106454352483
+Ant Design Icons · windows · icons-svg/outlined/windows.svg
+Simple Icons · android · https://partnermarketinghub.withgoogle.com/brands/android/visual-identity/visual-identity/logo-lock-ups · CC-BY-3.0
+Simple Icons · baidu · https://www.baidu.com
+Simple Icons · dazhongdianping · https://www.meituan.com/media
+Simple Icons · qwen · https://qwen.ai
+Simple Icons · poe · https://poe.com
+Simple Icons · obsidian · https://obsidian.md
+Simple Icons · weread · https://cdn.weread.qq.com/web/wrwebnjlogic/image/web_nav_logo_hover.091f61ee.svg
+Simple Icons · kfc · https://global.kfc.com/asset-library/
+Simple Icons · aliexpress · https://www.alibabagroup.com/en/ir/reports
+Simple Icons · mihoyo · https://en.wikipedia.org/wiki/File:MiHoYo.svg
+
+Metro 0.3.14 · app icon references for single-colour adaptations. No affiliation or endorsement.
+微信 · wechat · https://app.mi.com/details?id=com.tencent.mm
+QQ · qq · https://play.google.com/store/apps/details?id=com.tencent.mobileqq&hl=en
+支付宝 · alipay · https://app.mi.com/details?id=com.eg.android.AlipayGphone
+抖音 · tiktok · https://app.mi.com/details?id=com.ss.android.ugc.aweme
+哔哩哔哩 · bilibili · https://app.mi.com/details?id=tv.danmaku.bili
+小红书 · xiaohongshu · https://apps.apple.com/cn/app/id741292507 · https://play.google.com/store/apps/details?id=com.xingin.xhs
+微博 · sinaweibo · https://app.mi.com/details?id=com.sina.weibo
+快手 · kuaishou · https://app.mi.com/details?id=com.smile.gifmaker
+淘宝 · taobao · https://play.google.com/store/apps/details?id=com.taobao.taobao
+京东 · jd · https://play.google.com/store/apps/details?id=com.jingdong.app.mall
+拼多多 · pdd · https://apps.apple.com/cn/app/id1044283059 · https://app.mi.com/details?id=com.xunmeng.pinduoduo
+美团 · meituan · https://apps.apple.com/cn/app/id423084029 · https://app.mi.com/details?id=com.sankuai.meituan
+高德地图 · amap · https://app.mi.com/details?id=com.autonavi.minimap
+百度 · baidu · https://app.mi.com/details?id=com.baidu.searchbox
+网易云音乐 · neteasecloudmusic · https://app.mi.com/details?id=com.netease.cloudmusic
+QQ 音乐 · qqmusic · https://apps.apple.com/cn/app/id414603431 · https://app.mi.com/details?id=com.tencent.qqmusic
+知乎 · zhihu · https://apps.apple.com/cn/app/id432274380 · https://app.mi.com/details?id=com.zhihu.android
+豆瓣 · douban · https://app.mi.com/details?id=com.douban.frodo
+闲鱼 · xianyu · https://play.google.com/store/apps/details?id=com.taobao.idlefish&hl=en
+大众点评 · dazhongdianping · https://app.mi.com/details?id=com.dianping.v1
+钉钉 · dingtalk · https://app.mi.com/details?id=com.alibaba.android.rimet
+企业微信 · wecom · https://app.mi.com/details?id=com.tencent.wework
+飞书 · lark · https://app.mi.com/details?id=com.ss.android.lark
+WPS · wps · https://app.mi.com/details?id=cn.wps.moffice_eng
+腾讯视频 · tencentvideo · https://app.mi.com/details?id=com.tencent.qqlive
+爱奇艺 · iqiyi · https://apps.apple.com/cn/app/id393765873 · https://app.mi.com/details?id=com.qiyi.video
+优酷 · youku · https://apps.apple.com/cn/app/id336141475 · https://app.mi.com/details?id=com.youku.phone
+剪映 · capcut · https://app.mi.com/details?id=com.lemon.lv
+百度网盘 · baidupan · https://apps.apple.com/cn/app/id547166701 · https://app.mi.com/details?id=com.baidu.netdisk
+阿里云盘 · aliyunpan · https://app.mi.com/details?id=com.alicloud.databox
+铁路12306 · rail · https://app.mi.com/details?id=com.MobileTicket
+滴滴出行 · didi · https://app.mi.com/details?id=com.sdu.didi.psnger
+DeepSeek · deepseek · https://app.mi.com/details?id=com.deepseek.chat
+ChatGPT · chatgpt · https://play.google.com/store/apps/details?id=com.openai.chatgpt
+Gemini · googlegemini · https://play.google.com/store/apps/details?id=com.google.android.apps.bard
+千问 · qwen · https://app.mi.com/details?id=com.aliyun.tongyi
+Claude · claude · https://play.google.com/store/apps/details?id=com.anthropic.claude
+Perplexity · perplexity · https://play.google.com/store/apps/details?id=ai.perplexity.app.android&hl=en
+Kimi · kimi · https://app.mi.com/details?id=com.moonshot.kimichat
+Grok · grok · https://play.google.com/store/apps/details?id=ai.x.grok
+NotebookLM · notebooklm · https://play.google.com/store/apps/details?id=com.google.android.apps.labs.language.tailwind
+Le Chat · mistralai · https://play.google.com/store/apps/details?id=ai.mistral.chat
+Poe · poe · https://play.google.com/store/apps/details?id=com.poe.android&hl=en
+Google Play · googleplay · https://app.mi.com/details?id=com.android.vending
+Chrome · googlechrome · https://play.google.com/store/apps/details?id=com.android.chrome
+Gmail · gmail · https://play.google.com/store/apps/details?id=com.google.android.gm
+Google · google · https://play.google.com/store/apps/details?id=com.google.android.googlequicksearchbox
+YouTube · youtube · https://play.google.com/store/apps/details?id=com.google.android.youtube
+Google 地图 · googlemaps · https://play.google.com/store/apps/details?id=com.google.android.apps.maps
+Google 相册 · googlephotos · https://play.google.com/store/apps/details?id=com.google.android.apps.photos
+Google 云端硬盘 · googledrive · https://play.google.com/store/apps/details?id=com.google.android.apps.docs
+Telegram · telegram · https://play.google.com/store/apps/details?id=org.telegram.messenger
+WhatsApp · whatsapp · https://play.google.com/store/apps/details?id=com.whatsapp
+Instagram · instagram · https://play.google.com/store/apps/details?id=com.instagram.android
+X · x · https://play.google.com/store/apps/details?id=com.twitter.android
+Facebook · facebook · https://play.google.com/store/apps/details?id=com.facebook.katana
+Threads · threads · https://play.google.com/store/apps/details?id=com.instagram.barcelona
+Messenger · messenger · https://play.google.com/store/apps/details?id=com.facebook.orca
+Discord · discord · https://play.google.com/store/apps/details?id=com.discord
+Signal · signal · https://play.google.com/store/apps/details?id=org.thoughtcrime.securesms
+LINE · line · https://play.google.com/store/apps/details?id=jp.naver.line.android
+Snapchat · snapchat · https://play.google.com/store/apps/details?id=com.snapchat.android
+Reddit · reddit · https://play.google.com/store/apps/details?id=com.reddit.frontpage
+Pinterest · pinterest · https://play.google.com/store/apps/details?id=com.pinterest
+KakaoTalk · kakaotalk · https://play.google.com/store/apps/details?id=com.kakao.talk
+V2EX · v2ex · https://www.v2ex.com
+Tinder · tinder · https://play.google.com/store/apps/details?id=com.tinder
+QQ 邮箱 · qqmail · https://apps.apple.com/cn/app/id473225145 · https://app.mi.com/details?id=com.tencent.androidqqmail
+网易邮箱大师 · netmail · https://app.mi.com/details?id=com.netease.mail
+腾讯会议 · meeting · https://app.mi.com/details?id=com.tencent.wemeet.app
+语雀 · yuque · https://github.com/ant-design/ant-design-icons/blob/master/packages/icons-svg/inline-svg/outlined/yuque.svg
+OneDrive · onedrive · https://play.google.com/store/apps/details?id=com.microsoft.skydrive
+Outlook · outlook · https://play.google.com/store/apps/details?id=com.microsoft.office.outlook
+Word · word · https://play.google.com/store/apps/details?id=com.microsoft.office.word
+Excel · excel · https://play.google.com/store/apps/details?id=com.microsoft.office.excel
+PowerPoint · powerpoint · https://play.google.com/store/apps/details?id=com.microsoft.office.powerpoint
+Teams · teams · https://play.google.com/store/apps/details?id=com.microsoft.teams
+Microsoft To Do · todo · https://play.google.com/store/apps/details?id=com.microsoft.todos
+Notion · notion · https://play.google.com/store/apps/details?id=notion.id
+Obsidian · obsidian · https://play.google.com/store/apps/details?id=md.obsidian
+印象笔记 · evernote · https://app.mi.com/details?id=com.yinxiang
+滴答清单 · ticktick · https://app.mi.com/details?id=cn.ticktick.task
+Todoist · todoist · https://play.google.com/store/apps/details?id=com.todoist
+Dropbox · dropbox · https://play.google.com/store/apps/details?id=com.dropbox.android
+Zoom · zoom · https://play.google.com/store/apps/details?id=us.zoom.videomeetings
+Trello · trello · https://play.google.com/store/apps/details?id=com.trello
+Figma · figma · https://play.google.com/store/apps/details?id=com.figma.mirror
+Google 文档 · googledocs · https://play.google.com/store/apps/details?id=com.google.android.apps.docs.editors.docs
+Google 表格 · googlesheets · https://play.google.com/store/apps/details?id=com.google.android.apps.docs.editors.sheets
+Google 幻灯片 · googleslides · https://play.google.com/store/apps/details?id=com.google.android.apps.docs.editors.slides
+Keep 记事 · googlekeep · https://play.google.com/store/apps/details?id=com.google.android.keep
+Google Meet · googlemeet · https://play.google.com/store/apps/details?id=com.google.android.apps.tachyon
+Google Tasks · googletasks · https://play.google.com/store/apps/details?id=com.google.android.apps.tasks
+Google Chat · googlechat · https://play.google.com/store/apps/details?id=com.google.android.apps.dynamite
+Google 日历 · googlecalendar · https://play.google.com/store/apps/details?id=com.google.android.calendar
+Google 信息 · googlemessages · https://play.google.com/store/apps/details?id=com.google.android.apps.messaging
+Google 翻译 · googletranslate · https://play.google.com/store/apps/details?id=com.google.android.apps.translate
+身份验证器 · googleauthenticator · https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2
+Google 镜头 · googlelens · https://play.google.com/store/apps/details?id=com.google.ar.lens
+Google Home · googlehome · https://play.google.com/store/apps/details?id=com.google.android.apps.chromecast.app
+Google 地球 · googleearth · https://play.google.com/store/apps/details?id=com.google.earth
+YouTube Music · youtubemusic · https://play.google.com/store/apps/details?id=com.google.android.apps.youtube.music
+YouTube Studio · youtubestudio · https://play.google.com/store/apps/details?id=com.google.android.apps.youtube.creator
+Spotify · spotify · https://play.google.com/store/apps/details?id=com.spotify.music
+Apple Music · applemusic · https://play.google.com/store/apps/details?id=com.apple.android.music
+Netflix · netflix · https://play.google.com/store/apps/details?id=com.netflix.mediaclient
+Twitch · twitch · https://play.google.com/store/apps/details?id=tv.twitch.android.app
+TIDAL · tidal · https://play.google.com/store/apps/details?id=com.aspiro.tidal
+VLC · vlcmediaplayer · https://play.google.com/store/apps/details?id=org.videolan.vlc
+Plex · plex · https://play.google.com/store/apps/details?id=com.plexapp.android
+Shazam · shazam · https://play.google.com/store/apps/details?id=com.shazam.android
+SoundCloud · soundcloud · https://play.google.com/store/apps/details?id=com.soundcloud.android
+酷狗音乐 · kugou · https://app.mi.com/details?id=com.kugou.android
+酷我音乐 · kuwo · https://app.mi.com/details?id=cn.kuwo.player
+喜马拉雅 · ximalaya · https://apps.apple.com/cn/app/id876336838 · https://app.mi.com/details?id=com.ximalaya.ting.android
+芒果TV · mango · https://app.mi.com/details?id=com.hunantv.imgo.activity
+西瓜视频 · redtv · https://app.mi.com/details?id=com.ss.android.article.video
+斗鱼 · douyu · https://app.mi.com/details?id=air.tv.douyu.android
+虎牙直播 · huya · https://app.mi.com/details?id=com.duowan.kiwi
+今日头条 · toutiao · https://app.mi.com/details?id=com.ss.android.article.news
+微信读书 · weread · https://app.mi.com/details?id=com.tencent.weread
+番茄小说 · tomato · https://app.mi.com/details?id=com.dragon.read
+阅读 · book · Metro functional symbol
+多邻国 · duolingo · https://play.google.com/store/apps/details?id=com.duolingo
+Google 新闻 · googlenews · https://play.google.com/store/apps/details?id=com.google.android.apps.magazines
+淘宝闪购 · eleme · https://apps.apple.com/cn/app/id507161324 · https://app.mi.com/details?id=me.ele
+携程旅行 · ctrip · https://apps.apple.com/cn/app/id379395415 · https://app.mi.com/details?id=ctrip.android.view
+百度地图 · baidumap · https://app.mi.com/details?id=com.baidu.BaiduMap
+腾讯地图 · tencentmap · https://app.mi.com/details?id=com.tencent.map
+哈啰 · bike · https://app.mi.com/details?id=com.jingyao.easybike
+航旅纵横 · flight · https://app.mi.com/details?id=com.umetrip.android.msky.app
+Uber · uber · https://play.google.com/store/apps/details?id=com.ubercab
+Airbnb · airbnb · https://play.google.com/store/apps/details?id=com.airbnb.android
+Tesla · tesla · https://play.google.com/store/apps/details?id=com.teslamotors.tesla
+菜鸟 · cainiao · https://app.mi.com/details?id=com.cainiao.wireless
+快递 · parcel · Metro functional symbol
+麦当劳 · mcdonalds · https://app.mi.com/details?id=com.mcdonalds.gma.cn
+星巴克 · starbucks · https://app.mi.com/details?id=com.starbucks.cn
+肯德基 · kfc · https://app.mi.com/details?id=com.yek.android.kfc.activitys
+米家 · mijia · https://app.mi.com/details?id=com.xiaomi.smarthome
+运动健康 · fitness · Metro functional symbol
+Strava · strava · https://play.google.com/store/apps/details?id=com.strava
+云闪付 · cloudpay · https://apps.apple.com/cn/app/id600273928 · https://app.mi.com/details?id=com.unionpay
+银行 · bank · Metro functional symbol
+银行卡 · card · Metro functional symbol
+营业厅 · carrier · Metro functional symbol
+付款码 · pay · Metro functional symbol
+PayPal · paypal · https://play.google.com/store/apps/details?id=com.paypal.android.p2pmobile
+天猫 · tmall · https://apps.apple.com/cn/app/id518966501 · https://app.mi.com/details?id=com.tmall.wireless
+得物 · dewu · https://app.mi.com/details?id=com.shizhuang.duapp
+唯品会 · vip · https://apps.apple.com/cn/app/id417200582 · https://app.mi.com/details?id=com.achievo.vipshop
+商城 · mall · Metro functional symbol
+Amazon · amazon · https://play.google.com/store/apps/details?id=com.amazon.mShop.android.shopping
+eBay · ebay · https://play.google.com/store/apps/details?id=com.ebay.mobile
+AliExpress · aliexpress · https://play.google.com/store/apps/details?id=com.alibaba.aliexpresshd
+夸克 · quark · https://app.mi.com/details?id=com.quark.browser
+Edge · edge · https://play.google.com/store/apps/details?id=com.microsoft.emmx
+Firefox · firefoxbrowser · https://play.google.com/store/apps/details?id=org.mozilla.firefox
+Brave · brave · https://play.google.com/store/apps/details?id=com.brave.browser
+Opera · opera · https://play.google.com/store/apps/details?id=com.opera.browser
+GitHub · github · https://play.google.com/store/apps/details?id=com.github.android
+GitLab · gitlab · https://about.gitlab.com/press/press-kit/
+Gitee · gitee · https://gitee.com/about_us
+Steam · steam · https://play.google.com/store/apps/details?id=com.valvesoftware.android.steam.community
+游戏中心 · game · Metro functional symbol
+米游社 · mihoyo · https://app.mi.com/details?id=com.mihoyo.hyperion
+Bitwarden · bitwarden · https://play.google.com/store/apps/details?id=com.x8bit.bitwarden
+1Password · 1password · https://play.google.com/store/apps/details?id=com.onepassword.android
+Tailscale · tailscale · https://play.google.com/store/apps/details?id=com.tailscale.ipn
+OpenVPN · openvpn · https://play.google.com/store/apps/details?id=net.openvpn.openvpn
+远程控制 · remote · Metro functional symbol
+vivo · vivo · https://m.app.mi.com/details?id=com.vivo.space
+小米 · xiaomi · https://www.mi.com/global
+华为 · huawei · https://e.huawei.com/ph/material/partner/0a72728b864949c48b22106454352483
+Windows · windows · https://github.com/ant-design/ant-design-icons/blob/master/packages/icons-svg/inline-svg/outlined/windows.svg
+TIM · tim · https://app.mi.com/details?id=com.tencent.tim
+美团外卖 · delivery · https://app.mi.com/details?id=com.sankuai.meituan.takeoutnew
+Keep · keepfit · https://app.mi.com/details?id=com.gotokeep.keep
+航班管家 · fltmgr · https://app.mi.com/details?id=com.flightmanager.view
+快递100 · cainiaokd · https://app.mi.com/details?id=com.Kingdee.Express
+顺丰速运 · sf · https://app.mi.com/details?id=com.sf.activity
+中国移动 · cmcc · https://m.app.mi.com/details?id=com.greenpoint.android.mc10086.activity
+掌上生活 · cmblife · https://m.app.mi.com/details?id=com.cmbchina.ccd.pluto.cmbActivity
+中国建设银行 · ccb · https://m.app.mi.com/details?id=com.chinamworld.main
+中国农业银行 · abc · https://m.app.mi.com/details?id=com.android.bankabc
+交通银行 · bocom · https://m.app.mi.com/details?id=com.bankcomm.Bankcomm
+招商银行 · cmb · https://m.app.mi.com/details?id=cmb.pb
+中国工商银行 · icbc · https://m.app.mi.com/details?id=com.icbc
+中国银行 · boc · https://m.app.mi.com/details?id=com.chinamworld.bocmbci
+平安口袋银行 · pingan · https://m.app.mi.com/details?id=com.pingan.paces.ccms
+中国联通 · cu · https://m.app.mi.com/details?id=com.sinovatech.unicom.ui
+中国电信 · ct · https://m.app.mi.com/details?id=com.ct.client
+向日葵 · sunlogin · https://m.app.mi.com/details?id=com.oray.sunlogin
+小米商城 · mihome · https://m.app.mi.com/details?id=com.xiaomi.shop
+vivo 健康 · vhealth · https://m.app.mi.com/details?id=com.vivo.health
+华为运动健康 · hhealth · https://m.app.mi.com/details?id=com.huawei.health
+小米穿戴 · miwear · https://m.app.mi.com/details?id=com.xiaomi.wearable
+起点读书 · qidian · https://m.app.mi.com/details?id=com.qidian.QDReader
+Kindle · kindle · https://play.google.com/store/apps/details?id=com.amazon.kindle
+Trip.com · trip · https://play.google.com/store/apps/details?id=ctrip.english
+Telegram X · telegramx · https://play.google.com/store/apps/details?id=org.thunderdog.challegram
+WhatsApp Business · wxbusiness · https://play.google.com/store/apps/details?id=com.whatsapp.w4b
+兴业银行 · cib · https://m.app.mi.com/details?id=com.cib.cibmb
+华为商城 · vmall · https://m.app.mi.com/details?id=com.vmall.client
+Google 文件 · googlefiles · https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.files&hl=en
+AirDroid · airdroid · https://m.app.mi.com/details?id=com.sand.airdroid
+掌阅 · ireader · https://app.mi.com/details?id=com.chaozh.iReaderFree
+连接至 Windows · linkwindows · https://play.google.com/store/apps/details?id=com.microsoft.appmanager
+Android · android · https://partnermarketinghub.withgoogle.com/brands/android/visual-identity/visual-identity/logo-lock-ups
+电话 · phone · Metro functional symbol
+短信 · sms · Metro functional symbol
+联系人 · people · Metro functional symbol
+相机 · camera · Metro functional symbol
+相册 · photo · Metro functional symbol
+音乐 · music · Metro functional symbol
+视频 · video · Metro functional symbol
+邮件 · mail · Metro functional symbol
+浏览器 · web · Metro functional symbol
+天气 · weather · Metro functional symbol
+日历 · calendar · Metro functional symbol
+时钟 · clock · Metro functional symbol
+计算器 · calc · Metro functional symbol
+文件 · files · Metro functional symbol
+便笺 · note · Metro functional symbol
+应用商店 · store · Metro functional symbol
+手机管家 · security · Metro functional symbol
+录音机 · record · Metro functional symbol
+下载 · download · Metro functional symbol
+扫一扫 · scan · Metro functional symbol
+主页 · home · Metro functional symbol
+设置 · settings · Metro functional symbol
+主题 · theme · Metro functional symbol
+电池 · battery · Metro functional symbol
+
+Lawnicons · Apache License 2.0 · LawnchairLauncher / Lawnicons contributors
+Adapted to monochrome Metro tiles with revised paths, solid fills and negative space. See Lawnicons-LICENSE.txt.
+youku · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/youku.svg
+googlemeet · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/google_meet.svg
+googletasks · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/google_tasks.svg
+googlechat · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/google_chat.svg
+googlecalendar · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/google_calendar.svg
+cainiao · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/cainiao.svg
+vhealth · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/vivo_origin_health.svg
+tomato · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/dragon_read.svg
+airdroid · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/airdroid.svg
+vhealth · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/vivo_health.svg
+
+0.3.14 additional icons. Simplified or rescaled for single-color display.
+TapTap · taptap · TapTap 官方手机图标 SVG · https://www.taptap.cn/about-us/brand-resources
+小黑盒 · xiaoheihe · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/xiaoheihe.svg
+BOSS直聘 · boss · Metro monochrome adaptation · https://app.mi.com/details?id=com.hpbr.bosszhipin
+智联招聘 · zhilian · Metro monochrome adaptation · https://app.mi.com/details?id=com.zhaopin.social
+TapTap 国际版 · tapglobal · Metro monochrome adaptation · https://www.taptap.io/mobile
+TapTap Maker · taplite · Metro monochrome adaptation · https://play.google.com/store/apps/details?id=com.taptap.global.lite
+酷安 · coolapk · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/coolapk.svg
+UU 加速器 · uu · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/uu_game_booster.svg
+网易大神 · dashen · Metro monochrome adaptation · https://www.32r.com/app/44072.html
+腾讯先锋 · pioneer · Metro monochrome adaptation · https://app.mi.com/details?id=com.tencent.gamereva
+王者营地 · tgclub · Metro monochrome adaptation · https://app.mi.com/details?id=com.tencent.gamehelper.smoba
+好游快爆 · hy · Metro monochrome adaptation · https://www.32r.com/app/64990.html
+4399 游戏盒 · box32 · Metro monochrome adaptation · https://www.32r.com/app/18939.html
+PlayStation · ps · Simple Icons 16.28.0 · CC0-1.0 · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/playstation.svg
+Riot Mobile · riot · Simple Icons 16.28.0 · CC0-1.0 · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/riotgames.svg
+Battle.net · battle · Simple Icons 16.28.0 · CC0-1.0 · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/battledotnet.svg
+Xbox · xbox · Simple Icons 11.15.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/xbox.svg
+Nintendo Switch · nintendo · Simple Icons 11.15.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/nintendoswitch.svg
+前程无忧 · job51 · Metro monochrome adaptation · https://app.mi.com/details?id=com.job.android
+猎聘 · liepin · Metro monochrome adaptation · https://app.mi.com/details?id=com.lietou.mishu
+脉脉 · maimai · Metro monochrome adaptation · https://app.mi.com/details?id=com.taou.maimai
+58同城 · wuba · Metro monochrome adaptation · https://app.mi.com/details?id=com.wuba
+实习僧 · shixi · Metro monochrome adaptation · https://app.mi.com/details?id=com.shixiseng.activity
+赶集招聘 · ganji · Metro monochrome adaptation · https://app.mi.com/details?id=com.ganji.android
+鱼泡直聘 · yupao · Metro monochrome adaptation · https://app.mi.com/details?id=io.dcloud.H576E6CC7
+企查查 · qcc · Metro monochrome adaptation · https://app.mi.com/details?id=com.android.icredit
+天眼查 · tianyan · Metro monochrome adaptation · https://app.mi.com/details?id=com.tianyancha.skyeye
+飞猪旅行 · fliggy · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/fliggy.svg
+去哪儿旅行 · qunar · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.Qunar
+同程旅行 · lytrip · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.tongcheng.android
+马蜂窝 · mafengwo · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/hornets_nest.svg
+嘀嗒出行 · didataxi · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.didapinche.booking
+曹操出行 · caocao · Metro monochrome adaptation · https://m.app.mi.com/details?id=cn.caocaokeji.user
+花小猪打车 · piggycar · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.huaxiaozhu.rider
+T3出行 · t3go · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.t3go.passenger
+车来了 · chelaile · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.ygkj.chelaile.standard
+汽车之家 · autohome · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.cubic.autohome
+懂车帝 · dongchedi · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.ss.android.auto
+交管12123 · traffic12123 · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.tmri.app.main
+蔚来 · nio · Metro monochrome adaptation · https://m.app.mi.com/details?id=cn.com.weilaihui3
+小鹏汽车 · xpeng · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.xiaopeng.mycarinfo
+理想汽车 · liauto · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.chehejia.oc.m01
+比亚迪 · byd · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.byd.aeri.caranywhere
+中国国航 · airchina · Simple Icons 16.28.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/airchina.svg
+东方航空 · ceair · Simple Icons 16.28.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/chinaeasternairlines.svg
+春秋航空 · springair · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.china3s.android
+智行火车票 · zxing · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.yipiao
+盒马 · hema · Metro monochrome adaptation · https://app.mi.com/details?id=com.wudaokou.hippo
+永辉线上超市 · yonghui · Metro monochrome adaptation · https://app.mi.com/details?id=cn.yonghui.hyd
+小米有品 · xiaomiyoupin · Metro monochrome adaptation · https://app.mi.com/details?id=com.xiaomi.youpin
+转转 · zhuanzhuan · Metro monochrome adaptation · https://app.mi.com/details?id=com.wuba.zhuanzhuan
+瑞幸咖啡 · luckin · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/luckin_coffee.svg
+喜茶GO · heytea · Metro monochrome adaptation · https://app.mi.com/details?id=com.heyteago
+猫眼 · dianying · Metro monochrome adaptation · https://app.mi.com/details?id=com.sankuai.movie
+淘票票 · taopiao · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/taopiaopiao.svg
+大麦 · damai · Metro monochrome adaptation · https://app.mi.com/details?id=cn.damai
+下厨房 · xiachufang · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/xiachufang.svg
+华住会 · huazhu · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/huazhuhui.svg
+贝壳找房 · bk · Metro monochrome adaptation · https://app.mi.com/details?id=com.lianjia.beike
+安居客 · anjuke · Metro monochrome adaptation · https://app.mi.com/details?id=com.anjuke.android.app
+自如 · ziroom · Metro monochrome adaptation · https://app.mi.com/details?id=com.ziroom.ziroomcustomer
+个人所得税 · tax · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/income_tax.svg
+国家医保服务平台 · yibao · Metro monochrome adaptation · https://app.mi.com/details?id=cn.hsa.app
+东方财富 · eastmoney · Metro monochrome adaptation · https://app.mi.com/details?id=com.eastmoney.android.berlin
+雪球 · xueqiu · Metro monochrome adaptation · https://app.mi.com/details?id=com.xueqiu.android
+同花顺 · ths · Metro monochrome adaptation · https://app.mi.com/details?id=com.hexin.plat.android
+蚂蚁财富 · antwealth · Metro monochrome adaptation · https://app.mi.com/details?id=com.antfortune.wealth
+天天基金 · fund · Metro monochrome adaptation · https://app.mi.com/details?id=com.eastmoney.android.fund
+百度贴吧 · tieba · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/baidu_tieba.svg
+陌陌 · momo · Metro monochrome adaptation · https://app.mi.com/details?id=com.immomo.momo
+探探 · tantan · Metro monochrome adaptation · https://app.mi.com/details?id=com.p1.mobile.putong
+Soul · soul · Metro monochrome adaptation · https://app.mi.com/details?id=cn.soulapp.android
+虎扑 · hupu · Metro monochrome adaptation · https://app.mi.com/details?id=com.hupu.games
+懂球帝 · dongqiudi · Metro monochrome adaptation · https://app.mi.com/details?id=com.dongqiudi.news
+QQ空间 · qzone · Simple Icons 16.28.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/qzone.svg
+腾讯新闻 · qqnews · Metro monochrome adaptation · https://app.mi.com/details?id=com.tencent.news
+网易新闻 · netnews · Metro monochrome adaptation · https://app.mi.com/details?id=com.netease.newsreader.activity
+凤凰新闻 · ifeng · Metro monochrome adaptation · https://app.mi.com/details?id=com.ifeng.news2
+澎湃新闻 · thepaper · Metro monochrome adaptation · https://app.mi.com/details?id=com.wondertek.paper
+人民日报 · rmrb · Metro monochrome adaptation · https://app.mi.com/details?id=com.peopledailychina.activity
+新华社 · xinhuashe · Metro monochrome adaptation · https://app.mi.com/details?id=net.xinhuamm.mainclient
+快看漫画 · manhua · Metro monochrome adaptation · https://app.mi.com/details?id=com.kuaikan.comic
+咪咕视频 · miguvideo · Metro monochrome adaptation · https://app.mi.com/details?id=com.cmcc.cmvideo
+全民K歌 · qqk · Metro monochrome adaptation · https://app.mi.com/details?id=com.tencent.karaoke
+唱吧 · changba · Metro monochrome adaptation · https://app.mi.com/details?id=com.changba
+汽水音乐 · soda · Metro monochrome adaptation · https://app.mi.com/details?id=com.luna.music
+小宇宙 · cosmos · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/small_cosmos.svg
+红果短剧 · hongguo · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/hongguo.svg
+必剪 · bcut · Metro monochrome adaptation · https://app.mi.com/details?id=com.bilibili.studio
+快影 · kuaishouedit · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.kwai.videoeditor
+美图秀秀 · meitu · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/meitu.svg
+百度翻译 · baidufanyi · Metro monochrome adaptation · https://app.mi.com/details?id=com.baidu.baidutranslate
+网易有道词典 · youdao · Metro monochrome adaptation · https://app.mi.com/details?id=com.youdao.dict
+学信网 · chsi · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/chsi.svg
+学习通 · chaoxing · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/chaoxing.svg
+中国大学MOOC · mooc · Metro monochrome adaptation · https://app.mi.com/details?id=com.netease.edu.ucmooc
+作业帮 · zuoye · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/zuoyebang.svg
+小猿搜题 · xiaoyuan · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/small_monkey_search.svg
+粉笔 · fenbi · Metro monochrome adaptation · https://app.mi.com/details?id=com.fenbi.android.servant
+不背单词 · bubei · Metro monochrome adaptation · https://app.mi.com/details?id=cn.com.langeasy.LangEasyLexis
+百词斩 · baici · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/baicizhan.svg
+百度文库 · wentop · Metro monochrome adaptation · https://app.mi.com/details?id=com.baidu.wenku
+学习强国 · xuexi · Metro monochrome adaptation · https://app.mi.com/details?id=cn.xuexi.android
+腾讯文档 · tencentdocs · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.tencent.docs
+金山文档 · kdocs · Metro monochrome adaptation · https://m.app.mi.com/details?id=cn.wps.yun
+石墨文档 · shimo · Metro monochrome adaptation · https://m.app.mi.com/details?id=chuxin.shimo.shimowendang
+坚果云 · jianguo · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/nutstore.svg
+扫描全能王 · camscan · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/camscanner.svg
+腾讯微云 · weiyun · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.qq.qcloud
+中国移动云盘 · mobilecloud · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.chinamobile.mcloud
+搜狗输入法 · sogou · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.sohu.inputmethod.sogou
+百度输入法 · baiduime · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/baidu_ime.svg
+讯飞输入法 · iflyime · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.iflytek.inputmethod
+微信输入法 · wetype · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/wetype.svg
+UC浏览器 · uc · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.UCMobile
+QQ浏览器 · qqbrowser · Metro monochrome adaptation · https://app.mi.com/details?id=com.tencent.mtt
+MT管理器 · mtmanager · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/mt_manager.svg
+vivo互传 · vivotrans · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.vivo.easyshare
+腾讯元宝 · yuanbao · Lobe Icons 1.107.0 (MIT) · https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.107.0/icons/yuanbao.svg
+智谱清言 · zhipu · Lobe Icons 1.107.0 (MIT) · https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.107.0/icons/qingyan.svg
+讯飞星火 · xunfei · Lobe Icons 1.107.0 (MIT) · https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.107.0/icons/spark.svg
+文心 · wenxin · Metro monochrome adaptation · https://m.app.mi.com/details?id=com.baidu.newapp
+山姆会员商店 · sam · Simple Icons 16.28.0 (CC0-1.0) · https://github.com/simple-icons/simple-icons/blob/16.28.0/icons/samsclub.svg
+美颜相机 · beautycam · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/beautycam.svg
+天翼云盘 · tcloud · Lawnicons (Apache-2.0) · https://github.com/LawnchairLauncher/lawnicons/blob/079ad1b95e7127a0ef6c0e23731d85d336f7a856/svgs/ecloud.svg
+
+Lobe Icons · @lobehub/icons-static-svg 1.107.0 · https://github.com/lobehub/lobe-icons
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

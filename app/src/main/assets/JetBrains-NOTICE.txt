@@ -1,0 +1,7 @@
+Kotlin Standard Library and JetBrains Java Annotations
+Copyright JetBrains s.r.o. and contributors
+https://github.com/JetBrains/kotlin
+https://github.com/JetBrains/java-annotations
+
+Both libraries are distributed under the Apache License, Version 2.0.
+The full license text is included in AndroidX-LICENSE.txt alongside this file.

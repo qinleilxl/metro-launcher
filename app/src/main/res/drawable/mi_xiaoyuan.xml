@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="198" android:viewportHeight="198">
+<!-- Adapted from Lawnicons, svgs/small_monkey_search.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="3" android:translateY="3" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="18" android:pathData="M143.2 143.2L170 170m-26.795 -26.795a71 71 0 1 0 -22.007 14.956"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M132 34a26 26 0 1 0 52 0a26 26 0 1 0 -52 0ZM158 26C148 16 136 31 149 37Q158 57 167 37C180 31 168 16 158 26Z"/>
+  </group>
+</vector>

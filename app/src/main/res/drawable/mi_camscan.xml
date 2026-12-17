@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="184" android:viewportHeight="184">
+<!-- Adapted from Lawnicons, svgs/camscanner.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-4" android:translateY="-4" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="16" android:pathData="M22 147h148m-3.999 -96.017c-11 -14.032 -45.972 -13.014 -45.905 13.016c.03 12.042 8.787 18.842 23.519 18.842c15.966 0 26.385 7.195 26.385 19.481c0 27.192 -37.42 28.542 -53 11.433m-23 -2.127a41.48 41.48 0 0 1 -45.602 10.528A41.495 41.495 0 0 1 22 83.501C22 60.58 40.574 42 63.493 42A41.54 41.54 0 0 1 92.84 54.15"/>
+  </group>
+</vector>

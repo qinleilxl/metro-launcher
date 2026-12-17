@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="166" android:viewportHeight="166">
+<!-- Adapted from Lawnicons, svgs/google_tasks.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-13" android:translateY="-13" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M86 22A64 64 0 1 0 86 150H106A64 64 0 1 0 106 22ZM61.1 93.05A5.45 5.45 0 0 1 68.8 85.34L86 102.55L127.39 61.16A5.45 5.45 0 0 1 135.1 68.87L92.47 111.5Q86 117.97 79.53 111.5Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M39.24 139.5C53.93 152.45 67.88 157.8 86 157.8H106C124.13 157.8 138.07 152.45 152.76 139.5C144.44 159.5 126.5 171.5 106 171.5H86C65.5 171.5 47.56 159.5 39.24 139.5Z"/>
+  </group>
+</vector>

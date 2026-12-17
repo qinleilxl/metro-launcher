@@ -1,0 +1,5 @@
+<resources>
+    <string name="metro_gesture_summary">用屏幕边缘滑动执行返回、回桌面和最近任务</string>
+    <string name="metro_gesture_notice">仅在 Metro 手势兼容模式开启后，在屏幕两侧和底部边缘接收滑动并执行系统导航。无需读取窗口内容、截屏或模拟点击。关闭服务时会尝试恢复由 Metro 隐藏的三键。</string>
+    <string name="restore_nav">恢复导航栏</string>
+</resources>

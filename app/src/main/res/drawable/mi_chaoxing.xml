@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="184" android:viewportHeight="184">
+<!-- Adapted from Lawnicons, svgs/chaoxing.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-4" android:translateY="-4" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="13" android:pathData="m148 68l22 4m-14 -21l14 21m-14 -21l14 -22m0 0s-11.322 2.066 -27.704 7.466L127 22v18.84C84.363 57.134 25.343 92.97 22 164m126 -96s-70 56 22 102"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="14" android:pathData="M124 64s-75 43 -35 107"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M122 14L146 33L182 20L161 50L182 81L149 73L125 91Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54 167C50 126 85 80 109 75C74 106 69 147 75 167Z"/>
+  </group>
+</vector>

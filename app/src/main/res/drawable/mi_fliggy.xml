@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="192" android:viewportHeight="192">
+<!-- Adapted from Lawnicons, svgs/fliggy.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M86 33H170Q170 47 156 61H170C170 74.349 157.972 87.698 149.972 95.1A64.003 64.003 0 0 1 83.906 160.966A64.002 64.002 0 0 1 86 33ZM46.9 78C46.9 64.8 60.9 64.8 60.9 78C60.9 91.2 46.9 91.2 46.9 78ZM104.1 80C109.62 70.04 122.69 68.11 131.6 77.06C135.03 81.34 129.02 86.03 125.25 82.87Q116.61 75.97 110.71 84.15Q102.15 87.67 104.1 80ZM75 93H97A19 19 0 0 1 97 131H75A19 19 0 0 1 75 93ZM69.5 111.7C69.5 101.7 80.9 101.7 80.9 111.7C80.9 121.7 69.5 121.7 69.5 111.7ZM91 111.7C91 101.7 102.4 101.7 102.4 111.7C102.4 121.7 91 121.7 91 111.7Z"/>
+</vector>

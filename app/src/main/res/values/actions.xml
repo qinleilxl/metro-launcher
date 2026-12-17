@@ -1,0 +1,5 @@
+<resources>
+    <item name="music_previous" type="id" />
+    <item name="music_toggle" type="id" />
+    <item name="music_next" type="id" />
+</resources>

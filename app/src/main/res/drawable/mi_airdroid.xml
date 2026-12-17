@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="166" android:viewportHeight="166">
+<!-- Adapted from Lawnicons, svgs/airdroid.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-13" android:translateY="-13" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M21 96L171 48L139 96Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M30.34 84.41L157 25L151.26 45.51Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M30 104.05H137.13L171 144Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M36.4 114.88L151.32 148.49L157 167Z"/>
+  </group>
+</vector>

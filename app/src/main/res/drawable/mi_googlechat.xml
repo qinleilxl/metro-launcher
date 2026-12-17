@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="166" android:viewportHeight="166">
+<!-- Adapted from Lawnicons, svgs/google_chat.svg (Apache-2.0). Modified geometry, fill and spacing for Metro. -->
+  <group android:translateX="-13" android:translateY="-12" android:scaleX="1" android:scaleY="1">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M33.46 58.46Q43.94 31 70 31H122Q148.06 31 158.54 58.46Q145.3 47 128.78 47H63.22Q46.7 47 33.46 58.46Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M62 55H130A40 40 0 0 1 130 135H96L61 158.2Q54.7 162.37 54.7 154.12V134.32A40 40 0 0 1 62 55ZM62.75 92.84C59.7 86.78 67.8 82 71.5 87.56C81.27 103.06 110.73 103.06 120.5 87.56C124.2 82 132.3 86.78 129.25 92.84C116.51 114.2 75.49 114.2 62.75 92.84Z"/>
+  </group>
+</vector>
