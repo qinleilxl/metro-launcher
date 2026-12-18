@@ -57,18 +57,7 @@ internal class TileFace(
     private val messagePaint by lazy { TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
     private var bodyLayout: Pair<NoticePreview, StaticLayout>? = null
     private val icon: Drawable? = home.catalog.styledIcon(key, style)?.apply {
-        if (style.darkIcon) {
-            // Invert luminance, preserving detail in full-colour / adaptive icons.
-            // A flat SRC_IN tint would turn opaque app icons into a solid block.
-            val inverse = ColorMatrix().apply { setSaturation(0f) }
-            inverse.postConcat(ColorMatrix(floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
-                0f, 0f, 0f, 1f, 0f
-            )))
-            mutate().colorFilter = ColorMatrixColorFilter(inverse)
-        }
+        if (style.darkIcon) mutate().colorFilter = darkIconFilter
     }
     private val mediaOwner = PlaybackRouting.owner(key, pkg, key in builtinMap)
     internal val player get() = LiveFeed.player(mediaOwner)

@@ -58,8 +58,10 @@ internal class FolderFace(private val home:HomeActivity,private val tile:Tile):V
 }
 
 internal fun HomeActivity.createGroup(stack:Boolean,old:Tile?=null) {
-    val members=when {old==null -> emptyList();old.simple -> listOf(old.id);else -> old.members}
-    groupEditor(stack,old?.title.orEmpty(),members,old?.stack==true){title,items->
+    groupEditor(stack,old){title,items->
+        // A face can be customized without moving any members. Keep the current
+        // cube orientation and don't create a layout undo step in that case.
+        if(old?.stack==true && items==old.members)return@groupEditor
         val id=old?.takeUnless{it.simple}?.id?:(if(stack)"stack:" else "folder:")+UUID.randomUUID()
         val group=(if(old?.stack==true)TileGrid.regroup(old,items) else TileGrid.group(id,title,items,old))
             ?:return@groupEditor
@@ -85,7 +87,7 @@ internal fun HomeActivity.configureTile(t:Tile) {
     if (t.id.startsWith("widget:")) { widgets.settings(t); return }
     if (t.simple) { tileEditor(t); return }
     if(!t.folder&&!t.stack)return
-    choose(t.title,listOf(if(t.stack)"设置应用位置" else "编辑文件夹","拆分到桌面")) {
+    choose(t.title,listOf(if(t.stack)"设置应用与位置" else "编辑文件夹","拆分到桌面")) {
         if(it==0) createGroup(t.stack,t)
         else{ home();board.splitGroup(t) }
     }

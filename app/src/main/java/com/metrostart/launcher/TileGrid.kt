@@ -109,6 +109,20 @@ internal object TileGrid {
             title = title.trim().ifBlank { if (base.stack) "聚合磁贴" else "文件夹" })
     }
 
+    /** Reorder the draft only. A front moved to an empty position must not be
+     * promoted straight back by regroup() when the layout is saved. */
+    fun moveFace(slots: List<String>, from: Int, to: Int): List<String> {
+        if (slots.size != FACE_COUNT || from !in slots.indices || to !in slots.indices ||
+            from == to || slots[from].isBlank()) return slots
+        val moved = slots.toMutableList()
+        java.util.Collections.swap(moved, from, to)
+        if (from == 0 && moved[0].isBlank()) {
+            val next = moved.indices.firstOrNull { it != to && moved[it].isNotBlank() }
+            if (next != null) java.util.Collections.swap(moved, 0, next)
+        }
+        return moved
+    }
+
     /** Preserve the other face positions. Promote a single surviving neighbor only
      * if the front was removed. A singleton inherits the grid footprint. */
     fun regroup(original: Tile, slots: List<String>): Tile? {

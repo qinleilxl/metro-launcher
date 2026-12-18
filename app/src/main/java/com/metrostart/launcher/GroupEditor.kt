@@ -9,7 +9,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
-private val slotNames=listOf("正面","上方","下方","左侧","右侧","背面")
+internal val slotNames=listOf("正面","上方","下方","左侧","右侧","背面")
 private val slotLabels=listOf("正面","上方 · 下滑","下方 · 上滑","左侧 · 右滑","右侧 · 左滑","背面 · 连滑")
 
 private fun HomeActivity.memberIcon(id:String)=
@@ -23,11 +23,13 @@ private fun TextView.singleLineLabel(){
     ellipsize=TextUtils.TruncateAt.END
 }
 
-internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<String>,editingStack:Boolean,save:(String,List<String>)->Unit){
-    // The page and its picker each work on a draft. Back never mutates the board.
+internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<String>)->Unit){
+    val title=old?.title.orEmpty()
+    val members=when {old==null -> emptyList();old.simple -> listOf(old.id);else -> old.members}
+    val editingStack=old?.stack==true
+    // Only "完成" commits positions. The nested editor saves the app's own style.
     val draft=if(stack)MutableList(TileGrid.FACE_COUNT){members.getOrNull(it).orEmpty()}
         else members.filter{it.isNotBlank()}.distinct().toMutableList()
-    val page=column().apply{setBackgroundColor(palette.background);pad(16,4)}
     val name=EditText(this).apply{
         hint="文件夹名称";setTextColor(palette.foreground);setHintTextColor(palette.hint);textSize=20f
         setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_DONE
@@ -48,7 +50,7 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
     fun validate(){
         val ready=issue()==null
         done.setBackgroundColor(if(ready)accent else palette.panel)
-        done.setTextColor(if(ready)Color.WHITE else palette.muted)
+        done.setTextColor(if(ready)accentText else palette.muted)
     }
     done.press{
         val error=issue()
@@ -58,13 +60,10 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
             save(result,draft.toList())
         }
     }
-    page.addView(row().apply{
-        addView(symbol(R.drawable.g_back,"取消").apply{pad(8,8);press{closePage()}},dp(44),dp(48))
-        weight(label(if(stack)"聚合磁贴" else "磁贴文件夹",30).apply{pad(6,0);singleLineLabel()})
-        addView(done,dp(70),dp(48))
-    },FILL,dp(66))
     if(stack){
-        val body=column()
+        val page=MetroPanel(this,"聚合磁贴")
+        page.bar.addView(done,dp(70),dp(48))
+        val body=page.body
         val history=java.util.ArrayDeque<List<String>>()
         val refreshCells=mutableListOf<()->Unit>()
         val hint=label("",15,palette.muted).apply{singleLineLabel()}
@@ -73,7 +72,7 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
         fun refresh(){
             refreshCells.forEach{it()}
             val ids=draft.filter(String::isNotBlank)
-            hint.text="已选 ${ids.size} / 6   ·   点 × 移除应用"
+            hint.text="已选 ${ids.size} / 6   ·   长按拖动换位"
             undo.visibility=if(history.isEmpty())View.GONE else View.VISIBLE
             resultHint.text=when {
                 editingStack&&ids.isEmpty()->"请至少保留一个应用。可点撤销恢复。"
@@ -81,8 +80,7 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
                     "完成后，「${memberName(ids.first())}」将保留在原位，成为单独的磁贴。"
                 editingStack&&draft[0].isBlank()&&ids.size>1->
                     "完成后，「${memberName(ids.first())}」将移到正面。也可以点正面另选应用。"
-                editingStack->"点图标更换应用，点完成保存。移除的应用仍可从“所有应用”打开。"
-                else->"点选位置。完成后，应用会从原位置移入。"
+                else->"点图标更换应用，点右上角 × 移除，点右下角齿轮单独设置。点「完成」保存布局。"
             }
             validate()
         }
@@ -103,16 +101,24 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
             weight(hint)
             addView(undo,dp(58),dp(48))
         },FILL,dp(48))
+        val drag=StackDrag(page,hint,draft){from,to->
+            val before=draft.toList()
+            val moved=TileGrid.moveFace(before,from,to)
+            draft.clear()
+            draft.addAll(moved)
+            changed(before)
+        }
+        val handle=dp(42)
+        val compact=resources.configuration.let{it.screenWidthDp<360 || it.fontScale>1.1f}
         for(line in listOf(listOf(-1,1,-1),listOf(3,0,4),listOf(-1,2,-1),listOf(-1,5,-1))){
             val strip=row()
             for(i in line){
-                val params=LinearLayout.LayoutParams(0,AUTO,1f).apply{val m=dp(3);setMargins(m,m,m,m)}
+                val params=LinearLayout.LayoutParams(0,AUTO,1f).apply{setMargins(dp(1),0,dp(1),0)}
                 if(i<0){strip.addView(Space(this),params);continue}
                 val icon=ImageView(this).apply{pad(5,5)}
-                val caption=label("",15).apply{gravity=Gravity.CENTER;singleLineLabel()}
-                val positionLabel=label(slotLabels[i],14).apply{
+                val caption=label("",15).apply{singleLineLabel();minimumHeight=dp(24)}
+                val positionLabel=label(if(compact)slotNames[i] else slotLabels[i],14).apply{
                     gravity=Gravity.START or Gravity.CENTER_VERTICAL
-                    setPadding(dp(3),0,dp(25),0)
                     maxLines=1
                     setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 }
@@ -126,19 +132,15 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
                         pickMembers(draft,i){changed(before)}
                     }
                 }
-                // A separate touch target keeps the close control out of the picker.
-                val remove=FrameLayout(this).apply{
-                    addView(symbol(R.drawable.g_close).apply{
-                        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        background=GradientDrawable().apply{
-                            shape=GradientDrawable.OVAL
-                            setColor(palette.background);setStroke(dp(1).coerceAtLeast(1),palette.foreground)
-                        }
-                        pad(4,4)
-                    },FrameLayout.LayoutParams(dp(23),dp(23),Gravity.TOP or Gravity.END).apply{
-                        topMargin=dp(5);marginEnd=dp(5)
-                    })
-                    press{
+                drag.bind(i,cell,icon)
+                val settings=TileHandle(this,TileHandle.Action.SETTINGS).apply{
+                    setOnClickListener{
+                        val id=draft[i]
+                        if(id.isNotBlank())showPage(TileEditor(this@groupEditor,Tile(id,old?.size?:"m"),stackMember=true))
+                    }
+                }
+                val remove=TileHandle(this,TileHandle.Action.REMOVE).apply{
+                    setOnClickListener{
                         val before=draft.toList()
                         draft[i]=""
                         changed(before)
@@ -147,36 +149,60 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
                 refreshCells.add{
                     val id=draft[i]
                     val empty=id.isBlank()
-                    val ink=if(empty)palette.foreground else Color.WHITE
-                    cell.setBackgroundColor(if(empty)palette.panel else accent)
+                    val style=if(empty)null else faceStyle(id)
+                    val color=when{
+                        style==null->palette.panel
+                        style.background=="transparent"->Color.BLACK
+                        else->faceColor(id,style) or Color.BLACK
+                    }
+                    val ink=if(Color.luminance(color)>.34f)Color.BLACK else Color.WHITE
+                    cell.setBackgroundColor(color)
+                    cell.isLongClickable=!empty
+                    val reserve=if(empty)0 else dp(20)
+                    positionLabel.setPadding(dp(2),0,reserve,0)
+                    caption.setPadding(dp(2),0,reserve,0)
+                    caption.gravity=if(empty)Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     positionLabel.setTextColor(ink)
                     caption.setTextColor(ink)
                     if(empty){
                         icon.setImageResource(R.drawable.g_plus)
                         icon.setColorFilter(palette.foreground)
                     }else{
-                        icon.clearColorFilter()
                         icon.setImageDrawable(memberIcon(id))
+                        icon.colorFilter=if(style?.darkIcon==true)darkIconFilter else null
                     }
-                    caption.text=if(empty)"选择应用" else memberName(id)
+                    caption.text=if(empty)"选择应用" else style?.title.orEmpty().ifBlank{memberName(id)}
                     cell.contentDescription="${slotLabels[i]}，${caption.text}"
                     remove.visibility=if(empty)View.GONE else View.VISIBLE
                     remove.contentDescription="移除${slotNames[i]}的${caption.text}"
+                    settings.visibility=if(empty)View.GONE else View.VISIBLE
+                    settings.contentDescription="设置${slotNames[i]}的${caption.text}"
                 }
+                // Same centers as the home editor: 6 dp inside the right edge,
+                // 9 dp from the top and bottom. Keep touch targets inside the card.
                 strip.addView(FrameLayout(this).apply{
-                    addView(cell,FILL,AUTO)
-                    addView(remove,FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP or Gravity.END))
+                    addView(cell,FrameLayout.LayoutParams(FILL,AUTO).apply{
+                        marginEnd=dp(15);topMargin=dp(12);bottomMargin=dp(12)
+                    })
+                    addView(remove,FrameLayout.LayoutParams(handle,handle,Gravity.TOP or Gravity.END))
+                    addView(settings,FrameLayout.LayoutParams(handle,handle,Gravity.BOTTOM or Gravity.END))
                 },params)
             }
             body.addView(strip,FILL,AUTO)
         }
         body.addView(resultHint)
-        body.addView(label("直接滑动可滚动桌面或查看所有应用。翻转时，先按住约 0.15 秒，等磁贴轻轻下沉再滑动。上滑看下方，左滑看右侧。六面填满时，从正面向同一方向翻两次看背面。空位自动跳过。",15,palette.muted).apply{
+        body.addView(label("按住约 0.15 秒，等磁贴下沉再滑动。可以不松手连续转向，先横滑再竖滑，或先竖滑再横滑。上滑看下方，左滑看右侧。空位自动跳过。直接滑动仍可滚动桌面或查看所有应用。",15,palette.muted).apply{
             setLineSpacing(dp(3).toFloat(),1f)
         })
-        refresh()
-        page.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(FILL,0,1f))
+        page.refresh=::refresh
+        showPage(page)
     }else{
+        val page=column().apply{setBackgroundColor(palette.background);pad(16,4)}
+        page.addView(row().apply{
+            addView(symbol(R.drawable.g_back,"取消").apply{pad(8,8);press{closePage()}},dp(44),dp(48))
+            weight(label("磁贴文件夹",30).apply{pad(6,0);singleLineLabel()})
+            addView(done,dp(70),dp(48))
+        },FILL,dp(66))
         page.addView(name,FILL,dp(56))
         val count=label("",16,palette.muted)
         val select=label("＋  选择应用",17,Color.WHITE).apply{gravity=Gravity.CENTER;setBackgroundColor(accent)}
@@ -220,8 +246,8 @@ internal fun HomeActivity.groupEditor(stack:Boolean,title:String,members:List<St
         page.addView(list,LinearLayout.LayoutParams(FILL,0,1f))
         select.press{pickMembers(draft,null){adapter.refresh()}}
         adapter.refresh()
+        showPage(page)
     }
-    showPage(page)
 }
 
 private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed:()->Unit){

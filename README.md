@@ -1,14 +1,28 @@
-# Metro Launcher 0.3.36
+# Metro Launcher 0.3.40
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，竖屏布局，无需 Root 或刷机。
 
-[**下载 0.3.36 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.36) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.40 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.40/Metro-Launcher-0.3.40.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.40/Metro-Launcher-0.3.40.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.40) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.40 · 聚合磁贴
+
+<img align="right" src="docs/images/stack-0.3.40.gif" width="148" alt="聚合磁贴实录，按住后横滑、竖滑，再横滑回到电话" />
+
+一块磁贴最多放六个应用。按住约 0.15 秒，等磁贴轻轻下沉，手指就能沿着不同方向连续翻面。例如先右滑切到浏览器，再向下滑到日历，全程不用抬手。直接滑动仍可滚动桌面或打开应用列表。
+
+长按聚合磁贴，进入「设置 → 设置应用与位置」。
+
+- **单独设置**　点某一面右下角的齿轮，调整应用的图标、名称、背景和通知预览。六面共用磁贴尺寸。
+- **拖动换位**　按住图标拖到另一面松手，两个应用会互换位置。拖到空位可以直接移动，设置跟着应用走。
+- **移除与撤销**　点右上角 × 移除该应用。布局改错了可以撤销，点「完成」保存。
+
+<br clear="both" />
+
+## 桌面预览
 
 [![Metro Launcher 0.3.36 宣传片预览，从字母索引找到应用，固定到桌面并拖动磁贴调整大小。点击下载 40 秒完整版](docs/images/metro-0.3.36.webp)](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4)
 
 [下载完整宣传片「你的桌面，听你的。」](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4) · 40 秒 · 1080p · 60 fps
-
-**0.3.36 新增照片磁贴平移。** 长图从上往下看，宽幅全景从左往右看。手动选择的照片和自动更新的相册都支持。只有一张照片时，画面会在两端短暂停留，再沿原路返回。
 
 <p align="center">
   <img src="docs/images/home.png" width="31%" alt="开始屏幕和磁贴" />
@@ -16,7 +30,7 @@
   <img src="docs/images/custom.png" width="31%" alt="自定义颜色与磁贴预览" />
 </p>
 
-宣传片采用 0.3.36 的磁贴动画逻辑制作。第 20 至 28 秒的应用列表和磁贴编辑画面取自 Android 14 模拟器，触控提示、手机外观和镜头运动为后期制作。以上三张截图也来自模拟器。实际动画速度、动态内容和可用设置会随设备和个人设置变化。
+顶部的聚合磁贴动图录自 0.3.40。完整宣传片保留了 0.3.36 的动画，第 20 至 28 秒的应用列表和磁贴编辑画面来自 Android 14 模拟器，触控提示、手机外观和镜头运动为后期制作。动图和截图也来自模拟器，实际效果会随设备与设置变化。
 
 ## 开始使用
 
@@ -29,7 +43,8 @@
 - **设置和应用列表** 设置内可搜索、跳转分类和切换列表布局。应用列表支持首字母、类别或无分组，可调整搜索位置与板块顺序。
 - **单块定制** 从编辑工具栏或「桌面设置 → 磁贴」打开相同的定制页。外观和通知可以按应用配置，人脉支持四种网格布局，优先显示联系人照片，可以开启「用名字首字补齐空位」和局部轮换。
 - **动画** 在「桌面设置 → 动画」预览应用启动、回到桌面和页面切换，调整速度。动态磁贴支持翻转、四向探出、淡变、缩放、卡片滑动和无动画。
-- **聚合磁贴** 可以装入六个应用。按住直到磁贴下沉，再上下左右滑动切换。直接滑动仍可滚动桌面。
+- **聚合磁贴** 可连续横竖翻面、单独设置每个应用、拖动换位。[查看操作说明](docs/guide.md#整理磁贴)。
+- **照片磁贴** 长图从上往下展示，全景从左往右展示。手动选图和自动相册都支持。只有一张照片时，画面会在两端停留，再沿原路返回。
 - **动态磁贴** 支持通知计数、2×2 及以上磁贴的通知轮播、音乐控制、照片、日历、联系人头像和天气。通知正文可逐个应用关闭。
 - **外观** 支持黑白背景、跟随系统深色模式、46 个预设主题色、HSV 与 HEX 自定义选色、磁贴透景和 3D 翻转。可为单块磁贴配色，调整人脉网格的磨砂强度。应用可以单独选择原图标或 Metro 图标。
 - **Android 小组件** 按应用分组，支持搜索应用名或小组件名，添加前可以查看建议尺寸。部分组件由应用自行绘制，外观可能无法完全跟随主题。应用分身取决于系统向第三方桌面开放的范围。
@@ -62,7 +77,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 输出为 `build/Metro-Launcher.apk`，包名为 `com.metrostart.launcher`。首次构建会在 `.local-signing/` 创建本地签名。请保管好该目录，不要提交到版本库。自签名 APK 无法直接覆盖安装本仓库的发布版，建议使用独立模拟器测试。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.36.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.40.apk.sha256`。
 
 ## 许可与致谢
 

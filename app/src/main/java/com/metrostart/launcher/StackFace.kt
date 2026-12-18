@@ -7,12 +7,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import kotlin.math.abs
 
-/** Only the front tile is kept at rest. During a drag the adjacent real face shares its hinge. */
+/** Keep just the front at rest. During a bend, both hinges share that face. */
 internal class StackFace(private val home: HomeActivity, private val group: Tile) : FrameLayout(home) {
     private var cube = home.stackCubes[group.id]?.takeIf { it.layout == group.members } ?: StackCube(group.members)
     val key get() = cube.front
@@ -28,7 +30,13 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
     private var edge = Edge.BOTTOM
     private var fraction = 0f
     private var settling: ValueAnimator? = null
-    private var commit = false
+    private var swipe: StackSwipe? = null
+    private var departing: TileFace? = null
+    private var previousEdge = Edge.LEFT
+    private var previousAmount = 0f
+    private var corner: ValueAnimator? = null
+    private var blend = 1f
+    private val shown get() = if (swipe == null) fraction else fraction * blend
     var drawCutout: ((Canvas) -> Unit)? = null
     val turning get() = incoming != null
 
@@ -37,48 +45,121 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
         contentDescription = "聚合磁贴，${current.contentDescription}"
     }
 
-    fun finishTurn() { settling?.end() }
+    fun finishTurn() {
+        if (turning || current.key != cube.front) complete()
+    }
 
-    fun drag(vertical: Boolean, delta: Float): Boolean {
-        val direction = Edge.pulled(vertical, delta)
-        val next = cube.next(direction)
-        if (next.isEmpty()) return false
-        edge = direction
-        if (incoming?.key != next) {
-            incoming?.let { removeView(it) }
-            incoming = make(next).also {
-                addView(it, FILL, FILL)
-                it.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-                it.layout(0, 0, width, height)
-            }
-            current.animate().cancel()
-            current.rotationX = 0f
-            (parent as? View)?.invalidate()
+    private fun threshold(extent: Int) =
+        (extent * .22f).coerceIn(home.dp(20).toFloat(), home.dp(44).toFloat())
+
+    fun drag(event: MotionEvent, dx: Float, dy: Float): Boolean {
+        val gesture = swipe ?: StackSwipe(cube, ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+            threshold(width), threshold(height))
+        // Android can batch several samples into a single MOVE. Keep the path
+        // through the corner but only render once per event.
+        if (swipe != null) for (i in 0 until event.historySize) {
+            gesture.move(dx + event.getHistoricalX(i) - event.x, dy + event.getHistoricalY(i) - event.y)
         }
-        val extent = if (vertical) height else width
-        fraction = if (ValueAnimator.areAnimatorsEnabled())
-            (abs(delta) / extent.coerceAtLeast(1)).coerceAtMost(1f) else 0f
-        invalidate()
+        if (!gesture.move(dx, dy)) return false
+        swipe = gesture
+        showSwipe(gesture)
         return true
     }
 
-    fun settle(advance: Boolean) {
-        if (!turning || settling != null) return
-        commit = advance
-        if (advance) {
-            // Preserve the result if a package refresh replaces the view mid-settle.
-            cube = cube.turn(edge)
-            home.stackCubes[group.id] = cube
+    fun release() {
+        val gesture = swipe ?: return
+        // Publish the final face even if a refresh detaches us during the animation.
+        cube = gesture.result()
+        home.stackCubes[group.id] = cube
+        settle(gesture.advance)
+    }
+
+    fun cancelSwipe() {
+        if (current.key == cube.front) settle(false) else finishTurn()
+    }
+
+    // All children have identical fixed bounds. Keep faces for this press only,
+    // including those a reversal may need again, without remeasuring the board.
+    private fun face(id: String): TileFace {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i) as TileFace
+            if (child.key == id) return child
         }
-        val target = if (commit) 1f else 0f
+        val child = make(id)
+        child.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        addViewInLayout(child, -1, LayoutParams(FILL, FILL), true)
+        child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        child.layout(0, 0, width, height)
+        return child
+    }
+
+    private fun showSwipe(gesture: StackSwipe) {
+        val nextEdge = gesture.edge
+        val base = face(gesture.base.front)
+        val next = face(gesture.base.next(nextEdge))
+        val animate = ValueAnimator.areAnimatorsEnabled()
+        val old = incoming
+        if (old == null) {
+            current.animate().cancel()
+            current.rotationX = 0f
+            (parent as? View)?.invalidate()
+        } else if (nextEdge.vertical != edge.vertical && animate) {
+            // Represent the same pose relative to the new front. A small
+            // correction before the threshold keeps the original front.
+            val amount = shown
+            when (base) {
+                old -> bend(current, edge.opposite, 1f - amount)
+                current -> bend(old, edge, amount)
+                else -> clearCorner() // Several corners in a batched MOVE.
+            }
+        } else if (base !== current) clearCorner()
+        current = base
+        incoming = next
+        edge = nextEdge
+        val extent = if (edge.vertical) height else width
+        fraction = if (animate) (gesture.distance / extent.coerceAtLeast(1)).coerceAtMost(1f) else 0f
+        invalidate()
+    }
+
+    private fun clearCorner() {
+        corner?.cancel()
+        corner = null
+        departing = null
+        blend = 1f
+    }
+
+    private fun bend(old: TileFace, side: Edge, amount: Float) {
+        clearCorner()
+        departing = old
+        previousEdge = side
+        previousAmount = amount
+        // Animate only the handoff. The new angle still follows every MOVE.
+        corner = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = (68f + amount * 40f).toLong()
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                blend = it.animatedValue as Float
+                if (blend == 1f) departing = null
+                invalidate()
+            }
+        }
+        blend = 0f
+        corner?.start()
+    }
+
+    private fun settle(advance: Boolean) {
+        if (!turning || settling != null) return
+        fraction = shown
+        swipe = null
+        val target = if (advance) 1f else 0f
         val remaining = abs(target - fraction)
-        if (remaining < .005f || !ValueAnimator.areAnimatorsEnabled()) {
+        if ((remaining < .005f && departing == null) || !ValueAnimator.areAnimatorsEnabled()) {
             complete()
             return
         }
         settling = ValueAnimator.ofFloat(fraction, target).apply {
-            duration = (75f + remaining * 155f).toLong()
+            duration = maxOf(if (departing != null) 110L else 75L, (75f + remaining * 155f).toLong())
             interpolator = DecelerateInterpolator(1.2f)
             addUpdateListener {
                 fraction = it.animatedValue as Float
@@ -91,36 +172,44 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
         settling?.start()
     }
 
-    private fun complete() {
-        val next = incoming ?: return
+    private fun stopMotion() {
+        swipe = null
+        clearCorner()
+        settling?.removeAllListeners()
+        settling?.cancel()
         settling = null
+    }
+
+    private fun complete() {
+        stopMotion()
         incoming = null
-        if (commit) {
-            removeView(current)
-            current = next
-            contentDescription = "聚合磁贴，${current.contentDescription}"
-            (parent as? View)?.contentDescription = contentDescription
-        } else removeView(next)
-        commit = false
         fraction = 0f
+        current = face(cube.front)
+        for (i in childCount - 1 downTo 0) {
+            val child = getChildAt(i)
+            if (child !== current) removeViewInLayout(child)
+        }
+        current.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        contentDescription = "聚合磁贴，${current.contentDescription}"
+        (parent as? View)?.contentDescription = contentDescription
         current.invalidate()
         (parent as? View)?.invalidate()
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
-        settling?.removeAllListeners()
-        settling?.cancel()
-        settling = null
+        stopMotion()
         super.onDetachedFromWindow()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (turning) complete()
+        finishTurn()
     }
 
     private fun panel(c: Canvas, face: TileFace, quad: FloatArray, darkness: Int) {
+        // Cull edge-on and back-facing panels before applying the homography.
+        if ((quad[2]-quad[0])*(quad[7]-quad[1]) - (quad[3]-quad[1])*(quad[6]-quad[0]) <= .5f) return
         if (!transform.setPolyToPoly(projection.source, 0, quad, 0, 4)) return
         c.save()
         c.concat(transform)
@@ -138,12 +227,19 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
         val next = incoming
         if (next != null) {
             val p = projection
-            p.project(width.toFloat(), height.toFloat(), edge, fraction)
-            val first = if (edge.leading) next else current
-            val second = if (edge.leading) current else next
-            if (p.first[4] > .5f && p.first[5] > .5f) panel(canvas, first, p.first, p.firstShade)
-            if (width - p.second[0] > .5f && height - p.second[1] > .5f)
-                panel(canvas, second, p.second, p.secondShade)
+            val old = departing
+            val residual = previousAmount * (1f - blend)
+            if (old != null && residual > .001f) {
+                if (edge.vertical) p.corner(width.toFloat(), height.toFloat(), previousEdge, residual, edge, shown)
+                else p.corner(width.toFloat(), height.toFloat(), edge, shown, previousEdge, residual)
+                panel(canvas, if (edge.vertical) old else next, p.first, p.firstShade)
+                panel(canvas, if (edge.vertical) next else old, p.second, p.secondShade)
+                panel(canvas, current, p.center, p.centerShade)
+            } else {
+                p.project(width.toFloat(), height.toFloat(), edge, shown)
+                panel(canvas, if (edge.leading) next else current, p.first, p.firstShade)
+                panel(canvas, if (edge.leading) current else next, p.second, p.secondShade)
+            }
             return
         }
 

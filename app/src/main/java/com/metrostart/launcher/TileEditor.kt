@@ -127,7 +127,12 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
     showPage(p)
 }
 
-internal class TileEditor(private val a:HomeActivity,private val tile:Tile, private val requestedId:String=tile.id):LinearLayout(a){
+internal class TileEditor(
+    private val a:HomeActivity,
+    private val tile:Tile,
+    private val requestedId:String=tile.id,
+    private val stackMember:Boolean=false
+):LinearLayout(a){
     private val key=tile.id
     private val source=a.catalog.find(key)
     private val app=source?.takeIf{it.pkg.isNotBlank()}
@@ -162,7 +167,8 @@ internal class TileEditor(private val a:HomeActivity,private val tile:Tile, priv
         },FILL,a.dp(63))
         val maxH=minOf(164,(a.resources.configuration.screenHeightDp*.23f).roundToInt())
         addView(sample,FILL,a.dp(maxH))
-        val pivots=Pivot(a,listOf("外观","内容","操作")){tab=it;render();scroll.scrollTo(0,0);a.hideKeyboard()}
+        val tabs=if(stackMember && key !in assignable)listOf("外观","内容") else listOf("外观","内容","操作")
+        val pivots=Pivot(a,tabs){tab=it;render();scroll.scrollTo(0,0);a.hideKeyboard()}
         pivots.select(tab)
         addView(pivots)
         panel.removeView(scroll)
@@ -351,6 +357,9 @@ internal class TileEditor(private val a:HomeActivity,private val tile:Tile, priv
             val target=panel.entry("点按打开",a.catalog.destination(key),R.drawable.g_arr){a.bind(key)}
             contentRefresh={target.text=a.catalog.destination(key)}
         }else panel.info("点按磁贴打开$name")
+        // A draft member may still be pinned separately until the group is saved.
+        // Only the parent editor can change layout or membership.
+        if(stackMember)return
         val pinned=a.board.tiles.firstOrNull{it.id==key}
         if(pinned==null && a.board.owner(key)==null){
             panel.entry("固定到开始屏幕",icon=R.drawable.g_pin){afterSave{a.pin(key,tile.size)}}

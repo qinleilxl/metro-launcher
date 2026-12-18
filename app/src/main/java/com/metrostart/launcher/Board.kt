@@ -500,7 +500,6 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         private var stackReady = false
         private var readyAt = 0L
         private var swiping = false
-        private var vertical = false
         private var musicPress: MusicControls.Press? = null
         private fun musicButtons(): MusicControls? = when (val v = getChildAt(0)) {
             is StackFace -> v.current.buttons
@@ -667,13 +666,9 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                             updateControls()
                             postOnAnimation(autoScroll)
                         } else if (swiping || (stackReady && event.eventTime >= readyAt)) {
-                            // Keep one axis through a reversal, even back inside the touch slop.
-                            if (!swiping) {
-                                disarmStack()
-                                vertical = abs(dy) >= abs(dx)
-                            }
+                            if (!swiping) disarmStack()
                             val stack = getChildAt(0) as? StackFace
-                            if (stack?.drag(vertical, if (vertical) dy else dx) == true) {
+                            if (stack?.drag(event, dx, dy) == true) {
                                 if (!swiping) invalidate()
                                 swiping = true
                             } else releasePress() // unused axis belongs to the board/pager
@@ -697,11 +692,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     if (drag != null) stopDrag(true)
                     else if (slide) {
                         val stack = getChildAt(0) as? StackFace
-                        if (!swiping) vertical = abs(dy) >= abs(dx)
-                        val delta = if (vertical) dy else dx
-                        val extent = if (vertical) height else width
-                        val threshold = (extent * .22f).coerceIn(dp(20).toFloat(), dp(44).toFloat())
-                        if (stack?.drag(vertical, delta) == true) stack.settle(abs(delta) >= threshold)
+                        if (stack?.drag(event, dx, dy) == true) stack.release()
                     } else if (click && button == null) {
                         val details = !editing && tile.id == "weather" &&
                             (getChildAt(0) as? TileFace)?.showWeatherDetails(event.x, event.y) == true
@@ -710,7 +701,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     else if (held) revealSelection()
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
-                    if (swiping) (getChildAt(0) as? StackFace)?.settle(false)
+                    if (swiping) (getChildAt(0) as? StackFace)?.cancelSwipe()
                     releasePress()
                     stopDrag(false)
                 }
@@ -894,7 +885,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             setTextColor(palette.muted)
             gravity = Gravity.CENTER
         }
-        private val remove = Symbol("remove").apply {
+        private val remove = TileHandle(home, TileHandle.Action.REMOVE).apply {
             contentDescription = "取消固定"
             isFocusable = true
             translationZ = dp(6).toFloat()
@@ -906,7 +897,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 } else unpin(holder.tile.id)
             }
         }
-        private val resize = Symbol("resize").apply {
+        private val resize = TileHandle(home, TileHandle.Action.RESIZE).apply {
             contentDescription = "拖动调整大小，轻点选择预设尺寸"
             isFocusable = true
             translationZ = dp(6).toFloat()
@@ -1115,7 +1106,6 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
         override fun onDraw(c: Canvas) {
             val diameter = when (symbol) {
-                "remove", "resize" -> dp(33)
                 "settings" -> dp(24)
                 else -> min(width, height)
             }
@@ -1145,22 +1135,6 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     c.drawLine(6f, 12f, 17f, 12f, ink)
                     c.drawLine(13f, 8f, 17f, 12f, ink)
                     c.drawLine(13f, 16f, 17f, 12f, ink)
-                }
-                "remove", "resize" -> {
-                    ink.style = Paint.Style.FILL
-                    ink.color = if (isPressed) accent else Color.BLACK
-                    c.drawCircle(12f, 12f, 11f, ink)
-                    ink.style = Paint.Style.STROKE
-                    ink.color = Color.WHITE
-                    ink.strokeWidth = 1.5f
-                    c.drawCircle(12f, 12f, 11f, ink)
-                    c.drawLine(7.5f, 7.5f, 16.5f, 16.5f, ink)
-                    if (symbol == "remove") c.drawLine(16.5f, 7.5f, 7.5f, 16.5f, ink)
-                    else repeat(2) {
-                        c.drawLine(7f, 7f, 7f, 12f, ink)
-                        c.drawLine(7f, 7f, 12f, 7f, ink)
-                        c.rotate(180f, 12f, 12f)
-                    }
                 }
                 "undo", "redo" -> {
                     if (symbol == "redo") c.scale(-1f, 1f, 12f, 12f)

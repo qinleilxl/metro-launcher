@@ -3,6 +3,8 @@ package com.metrostart.launcher
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.drawable.Drawable
 
 /** The persisted version contains overrides only. Never freeze the current global defaults. */
@@ -64,6 +66,18 @@ internal fun Catalog.styledIcon(id:String,style:FaceStyle):Drawable? {
     val app=find(id)?:return tileIcon(id)
     if(style.iconPick==null && id!="store" && id in builtinMap)return defaultSymbol(id)
     return appIcon(app,true,style.iconPick)
+}
+
+// Invert luminance without flattening original or adaptive app artwork.
+internal val darkIconFilter by lazy {
+    val inverse=ColorMatrix().apply { setSaturation(0f) }
+    inverse.postConcat(ColorMatrix(floatArrayOf(
+        -1f, 0f, 0f, 0f, 255f,
+        0f, -1f, 0f, 0f, 255f,
+        0f, 0f, -1f, 0f, 255f,
+        0f, 0f, 0f, 1f, 0f
+    )))
+    ColorMatrixColorFilter(inverse)
 }
 
 /** Choose a saturated, readable swatch from the installed app's own artwork. */
