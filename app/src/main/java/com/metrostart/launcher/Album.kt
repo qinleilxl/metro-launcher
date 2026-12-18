@@ -141,7 +141,7 @@ internal class Album(private val home:HomeActivity){
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver,uri)){decoder,info,_->
                 job.throwIfCanceled()
                 val size=info.size
-                val ratio=maxSide.toFloat()/maxOf(size.width,size.height)
+                val ratio=PhotoPan.decodeLimit(size.width,size.height,maxSide).toFloat()/maxOf(size.width,size.height)
                 if(ratio<1f)decoder.setTargetSize((size.width*ratio).toInt().coerceAtLeast(1),(size.height*ratio).toInt().coerceAtLeast(1))
                 decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
             }
@@ -149,7 +149,8 @@ internal class Album(private val home:HomeActivity){
         val options=BitmapFactory.Options().apply{inJustDecodeBounds=true;inSampleSize=1}
         resolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,options)}
         if(options.outWidth<=0||options.outHeight<=0)return null
-        while(maxOf(options.outWidth,options.outHeight)/options.inSampleSize>maxSide)options.inSampleSize*=2
+        val limit=PhotoPan.decodeLimit(options.outWidth,options.outHeight,maxSide)
+        while(maxOf(options.outWidth,options.outHeight)/options.inSampleSize>limit)options.inSampleSize*=2
         options.inJustDecodeBounds=false
         job.throwIfCanceled()
         val pic=resolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,options)}?:return null
@@ -196,7 +197,7 @@ internal class Album(private val home:HomeActivity){
     private fun authorize(request:Int){
         val detail=if(request==742)"会显示最近加入本机相册的 30 张可访问图片，可能包括截图与下载图片。" else "从手机可访问的相册中选择一个，只显示该相册最近加入的 30 张照片。"
         AlertDialog.Builder(home).setTitle("自动更新照片磁贴")
-            .setMessage(detail+"\n\n每 12 秒切换，开启轮播时生效。仅在桌面使用，不上传。只授权部分照片时，新增照片需要另行授权。")
+            .setMessage(detail+"\n\n开启轮播后，通常每 12 秒换图。长图和宽图会平移展示，超长图会多停留一会儿。仅在桌面使用，不上传。只授权部分照片时，新增照片需要另行授权。")
             .setNegativeButton("取消",null).setPositiveButton(if(access())"继续" else "申请权限"){_,_->
                 if(access())afterAccess(request)else ask(request)
             }.show()

@@ -229,7 +229,9 @@ internal fun HomeActivity.importPictures(data:Intent,wall:Boolean){
                 val limit=if(wall)1920 else 960
                 val bitmap=if(Build.VERSION.SDK_INT>=28){
                     ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)){decoder,info,_->
-                        val size=info.size;val ratio=limit.toFloat()/maxOf(size.width,size.height)
+                        val size=info.size
+                        val side=if(wall)limit else PhotoPan.decodeLimit(size.width,size.height,limit)
+                        val ratio=side.toFloat()/maxOf(size.width,size.height)
                         if(ratio<1)decoder.setTargetSize((size.width*ratio).toInt().coerceAtLeast(1),(size.height*ratio).toInt().coerceAtLeast(1))
                         decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
                     }
@@ -237,7 +239,8 @@ internal fun HomeActivity.importPictures(data:Intent,wall:Boolean){
                     val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
                     contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}
                     opts.inJustDecodeBounds=false
-                    while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>limit)opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
+                    val side=if(wall)limit else PhotoPan.decodeLimit(opts.outWidth,opts.outHeight,limit)
+                    while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>side)opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
                     contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}?:error("invalid image")
                 }
                 val name=if(wall)"localWall" else "local$count"

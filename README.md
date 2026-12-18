@@ -1,8 +1,14 @@
-# Metro Launcher
+# Metro Launcher 0.3.36
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，竖屏布局，无需 Root 或刷机。
 
-[下载 0.3.35 APK](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.35/Metro-Launcher-0.3.35.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.35/Metro-Launcher-0.3.35.apk.sha256) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.36 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.36) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+[![Metro Launcher 0.3.36 宣传片预览，点击下载 40 秒完整版](docs/images/metro-0.3.36.webp)](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4)
+
+[下载完整宣传片「你的桌面，听你的。」](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4) · 40 秒 · 1080p · 60 fps
+
+**0.3.36 新增照片磁贴平移。** 长图从上往下看，宽幅全景从左往右看。手动选择的照片和自动更新的相册都支持。只有一张照片时，画面会在两端短暂停留，再沿原路返回。
 
 <p align="center">
   <img src="docs/images/home.png" width="31%" alt="开始屏幕和磁贴" />
@@ -10,7 +16,7 @@
   <img src="docs/images/custom.png" width="31%" alt="自定义颜色与磁贴预览" />
 </p>
 
-以上截图来自 Android 14 模拟器。应用列表、动态内容和可用的系统设置取决于设备。
+宣传片为动画演示，以上三张截图来自 Android 14 模拟器。应用列表、动态内容和可用的系统设置取决于设备。
 
 ## 开始使用
 
@@ -56,7 +62,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 输出为 `build/Metro-Launcher.apk`，包名为 `com.metrostart.launcher`。首次构建会在 `.local-signing/` 创建本地签名。请保管好该目录，不要提交到版本库。自签名 APK 无法直接覆盖安装本仓库的发布版，建议使用独立模拟器测试。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.35.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.36.apk.sha256`。
 
 ## 许可与致谢
 

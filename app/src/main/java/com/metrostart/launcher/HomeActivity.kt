@@ -162,7 +162,7 @@ class HomeActivity:Activity(){
                 val motion=animate&&prefs.getBoolean("live",true)
                 for(f in (dialogPage as? FolderPage)?.faces() ?: faces()){
                     if(!tileMotion.running && f.advancePreview(animate))continue
-                    if(motion&&!tileMotion.running&&(f.key=="people"&&peopleTick||f.key=="photo"&&tick%12==0))f.pulse()
+                    if(motion&&!tileMotion.running&&(f.key=="people"&&peopleTick||f.key=="photo"))f.pulse()
                     if(f.key=="clock"||f.key=="calendar"||(tick%15==0&&(f.key=="battery"||f.key=="files"||f.key=="settings"||f.key !in builtinMap)))f.invalidate()
                 }
             }

@@ -89,8 +89,13 @@ internal class TileFace(
     private var photoStarted = 0L
     private var photoDuration = 0L
     private var previousPhoto: Bitmap? = null
+    private var pan: PhotoPan? = null
+    private var outgoingPan: PhotoPan? = null
+    private val redrawPhoto = Runnable { invalidate() }
+    private val photoBounds by lazy { RectF() }
     private val clearOldPhoto = Runnable {
         previousPhoto = null
+        outgoingPan = null
         invalidate()
     }
     private fun moving(): Boolean =
@@ -155,12 +160,15 @@ internal class TileFace(
     }
 
     private fun clearPhoto() {
+        removeCallbacks(redrawPhoto)
         removeCallbacks(clearOldPhoto)
         previousPhoto = null
+        outgoingPan = null
+        pan = null
     }
 
     override fun onDetachedFromWindow() {
-        clearPhoto()
+        if (key == "photo") clearPhoto()
         clearPreview()
         super.onDetachedFromWindow()
     }
@@ -203,16 +211,34 @@ internal class TileFace(
         }
         if (key != "photo") return
         val source = home.album
-        if ((source.auto && source.ready) || (source.mode == "manual" && prefs.getInt("photoCount", 0) > 1)) {
+        val old = photo()
+        val current = pan
+        val now = SystemClock.uptimeMillis()
+        if (old != null) {
+            if (current == null || current.id != old.generationId) {
+                invalidate()
+                return
+            }
+            current.sample(now)
+            if (!current.finished) {
+                // The pulse also restarts a hardware display list after a scroll or pause.
+                if (current.travels && now - lastAmbientFrame > 800L) invalidate()
+                return
+            }
+        }
+        if (source.auto && source.ready || source.mode == "manual" && prefs.getInt("photoCount", 0) > 1) {
             clearPhoto()
-            val old = photo()
             if (source.auto) source.advance() else frame++
             photoDuration = liveDuration()
             if (old != null && photoDuration > 0L && photo() != null) {
                 previousPhoto = old
-                photoStarted = SystemClock.uptimeMillis()
+                outgoingPan = current
+                photoStarted = now
                 postDelayed(clearOldPhoto, photoDuration + 32)
             }
+            invalidate()
+        } else if (old != null && current != null && current.travels) {
+            current.reverse()
             invalidate()
         }
     }
@@ -231,6 +257,47 @@ internal class TileFace(
         paint.color=white;paint.shader=null
         drawBitmap(b,Rect(dx,dy,dx+cw,dy+ch),RectF(left,top,left+w,top+h),paint)
     }
+    // Clip only the image. Labels, badges and the gradient stay attached to the tile.
+    private fun Canvas.photoFrame(image: Bitmap, path: PhotoPan?) {
+        if (path == null) return bitmap(image)
+        val x = -W * path.extraX * path.position
+        val y = -H * path.extraY * path.position
+        photoBounds.set(x, y, x + W * (1f + path.extraX), y + H * (1f + path.extraY))
+        paint.color = white
+        paint.shader = null
+        save()
+        clipRect(0f, 0f, W, H)
+        drawBitmap(image, null, photoBounds, paint)
+        restore()
+    }
+
+    private fun Canvas.drawPhoto(image: Bitmap) {
+        removeCallbacks(redrawPhoto)
+        val enabled = !previewOnly && style.liveStyle != "none" &&
+            prefs.getBoolean("live", true) && !home.reducedMotion()
+        val path = pan?.takeIf {
+            it.id == image.generationId && it.tileW == width && it.tileH == height && it.enabled == enabled
+        } ?: PhotoPan(image.generationId, image.width, image.height, width, height, enabled).also { pan = it }
+        val old = previousPhoto
+        val now = SystemClock.uptimeMillis()
+        val elapsed = now - photoStarted
+        val visibleNow = moving() && prefs.getBoolean("live", true)
+        if (old != null && elapsed < photoDuration && visibleNow) {
+            liveTransition.draw(this, W, H, style.liveStyle, elapsed / photoDuration.toFloat()) { next ->
+                if (next) photoFrame(image, path) else photoFrame(old, outgoingPan)
+            }
+            postInvalidateOnAnimation()
+            return
+        }
+        if (visibleNow) path.sample(now) else path.pause()
+        photoFrame(image, path)
+        val delay = path.nextFrameDelay
+        if (visibleNow && delay >= 0L) {
+            lastAmbientFrame = now
+            postOnAnimationDelayed(redrawPhoto, delay)
+        }
+    }
+
     private fun Canvas.fade(){paint.shader=gradient;paint.alpha=255;drawRect(0f,0f,W,H,paint);paint.shader=null}
     private fun Canvas.fit(value:String,center:Float,baseline:Float,size:Float,limit:Float) {
         paint.typeface=light;paint.textSize=size
@@ -440,18 +507,10 @@ internal class TileFace(
         when{
             key=="photo" -> {
                 val image = photo()
-                val old = previousPhoto
-                val elapsed = SystemClock.uptimeMillis() - photoStarted
-                when {
-                    image == null -> regular()
-                    old != null && elapsed < photoDuration && moving() -> {
-                        liveTransition.draw(c, W, H, style.liveStyle, elapsed / photoDuration.toFloat()) { next ->
-                            c.bitmap(if (next) image else old)
-                        }
-                        postInvalidateOnAnimation()
-                    }
-                    else -> c.bitmap(image)
-                }
+                if (image == null) {
+                    clearPhoto()
+                    regular()
+                } else c.drawPhoto(image)
                 if (image != null && !small && style.showLabel) c.fade()
             }
             key=="battery" && level!=null -> {
