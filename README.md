@@ -4,7 +4,7 @@
 
 [**下载 0.3.36 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.36) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
 
-[![Metro Launcher 0.3.36 宣传片预览，点击下载 40 秒完整版](docs/images/metro-0.3.36.webp)](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4)
+[![Metro Launcher 0.3.36 宣传片预览，从字母索引找到应用，固定到桌面并拖动磁贴调整大小。点击下载 40 秒完整版](docs/images/metro-0.3.36.webp)](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4)
 
 [下载完整宣传片「你的桌面，听你的。」](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.36/Metro-Launcher-0.3.36-Landscape.mp4) · 40 秒 · 1080p · 60 fps
 
@@ -16,7 +16,7 @@
   <img src="docs/images/custom.png" width="31%" alt="自定义颜色与磁贴预览" />
 </p>
 
-宣传片采用 0.3.36 的磁贴动画逻辑制作，手机外观与镜头运动为演示效果。以上三张截图来自 Android 14 模拟器。实际动画速度、动态内容和可用设置会随设备和个人设置变化。
+宣传片采用 0.3.36 的磁贴动画逻辑制作。第 20 至 28 秒的应用列表和磁贴编辑画面取自 Android 14 模拟器，触控提示、手机外观和镜头运动为后期制作。以上三张截图也来自模拟器。实际动画速度、动态内容和可用设置会随设备和个人设置变化。
 
 ## 开始使用
 
