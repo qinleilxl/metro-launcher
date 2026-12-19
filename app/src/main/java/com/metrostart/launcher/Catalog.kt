@@ -45,7 +45,7 @@ internal fun initialTiles()=builtins.mapIndexed{i,e->
  Tile(e.id,when{i==4||i==5||i==10 -> "w";i in 6..9||i>=12 -> "s";else -> "m"},-1,-1)
 }
 internal val assignable=setOf("phone","sms","people","mail","calendar","photo","camera","web","store","weather","music","clock","calc","files")
-internal class Catalog(private val a:Activity,private val prefs:SharedPreferences){
+internal class Catalog(private val a:Activity,private val prefs:SharedPreferences,private val rescan:()->Unit){
     private val launcher=a.getSystemService(LauncherApps::class.java)!!
     private val pm=a.packageManager
     private val translit by lazy{runCatching{Transliterator.getInstance("Han-Latin; NFD; [:Nonspacing Mark:] Remove; NFC")}.getOrNull()}
@@ -54,8 +54,11 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
     private val icons=android.util.LruCache<String,Drawable.ConstantState>(96)
     @Volatile var apps:List<AppEntry> = emptyList()
         private set
-    private var index=mapOf<String,AppEntry>()
+    private var index=AppIndex(apps,AppEntry::id)
     private var aliases=mapOf<String,AppEntry>()
+    private fun LauncherActivityInfo.isAppEntry(user:UserHandle) =
+        this.user==user && componentName.packageName!=a.packageName && componentName.className!="android.app.AppDetailsActivity"
+
     fun scan():List<AppEntry>{
         fun create(c:ComponentName,title:String,info:LauncherActivityInfo?=null,serial:Long?=null):AppEntry{
             val clean=title.trim().ifBlank{c.packageName}
@@ -71,7 +74,7 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         fun activities(user:UserHandle,serial:Long?=null)=runCatching {
             launcher.getActivityList(null,user).mapNotNull{info->
                 val c=info.componentName
-                if(info.user!=user || c.packageName==a.packageName || c.className=="android.app.AppDetailsActivity")null
+                if(!info.isAppEntry(user))null
                 else create(c,runCatching{info.label.toString()}.getOrDefault(c.packageName),info,serial)
             }
         }.getOrDefault(emptyList())
@@ -98,7 +101,7 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         return (list+copies).distinctBy{it.id}.sortedWith(compareBy({it.section},{it.sort},{it.secondary},{it.id}))
     }
     fun apply(list:List<AppEntry>){
-        apps=list;index=apps.associateBy{it.id};icons.evictAll()
+        apps=list;index=AppIndex(list,AppEntry::id);icons.evictAll()
         val personal=list.filterNot{it.secondary}
         val dial=runCatching{a.getSystemService(TelecomManager::class.java)?.defaultDialerPackage}.getOrNull()
         val sms=runCatching{Telephony.Sms.getDefaultSmsPackage(a)}.getOrNull()
@@ -124,15 +127,15 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
               else->null}
           val m=Regex(expr,RegexOption.IGNORE_CASE)
           val x=if(key=="people"){
-              contacts?.let{index[it.flattenToShortString()]}
+              contacts?.let{index.exact(it.flattenToShortString())}
                   ?:personal.firstOrNull{m.containsMatchIn(it.title+" ")}
                   ?:personal.firstOrNull{it.pkg==contacts?.packageName&&it.pkg!=dial}
           }else personal.firstOrNull{it.pkg==preferred}?:personal.firstOrNull{m.containsMatchIn(it.title+" "+it.pkg)}
           if(x!=null)key to x else null
         }.toMap()
     }
-    private fun binding(id:String)=if(id in assignable)index[prefs.getString("bind.$id","")] else null
-    fun find(id:String):AppEntry?=index[id]?:binding(id)?:aliases[id]
+    private fun binding(id:String)=if(id in assignable)index.resolve(prefs.getString("bind.$id","").orEmpty()) else null
+    fun find(id:String):AppEntry?=index.resolve(id)?:binding(id)?:aliases[id]
     // Package identity covers activity aliases and hand-bound built-ins. In an
     // integrated contacts/dialer package the two dedicated actions remain distinct.
     fun pinKey(id:String):String {
@@ -149,7 +152,7 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         id=="people"&&binding(id)==null->"系统联系人列表"
         else->find(id)?.title?:"自动匹配"
     }
-    fun label(id:String)=builtinMap[id]?.title?:index[id]?.title?:if(AppInstance.secondary(id))"Ⅱ · 分身不可用" else id.substringBefore('/').substringAfterLast('.').ifBlank{"应用"}
+    fun label(id:String)=builtinMap[id]?.title?:index.resolve(id)?.title?:if(AppInstance.secondary(id))"Ⅱ · 分身不可用" else id.substringBefore('/').substringAfterLast('.').ifBlank{"应用"}
     var automaticIcons:Boolean
         get()=prefs.getBoolean(IconLibrary.AUTO_PREF,true)
         set(value){ prefs.edit().putBoolean(IconLibrary.AUTO_PREF,value).apply() }
@@ -226,6 +229,17 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         if(custom!=null&&custom.pkg!=dialPackage&&custom.id!=find("phone")?.id)return launch(custom.id,flags)
         return openPicker(flags)
     }
+    private fun launchPersonal(c:ComponentName,flags:Int):Boolean {
+        // LauncherApps has no Intent flags parameter. Retain it as fallback if the
+        // explicit launcher Intent cannot be started on this device.
+        fun systemLaunch()=runCatching{launcher.startMainActivity(c,Process.myUserHandle(),null,null)}.isSuccess
+        if(flags==0&&systemLaunch())return true
+        val main=Intent.makeMainActivity(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or flags)
+        if(runCatching{a.startActivity(main)}.isSuccess)return true
+        return flags!=0&&systemLaunch()
+    }
+
     fun launch(id:String,flags:Int=0):Boolean{
         if(id=="people")return openPeople(flags)
         if(id=="phone"&&binding(id)==null&&runCatching{
@@ -236,14 +250,19 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         if(AppInstance.secondary(id))return false
         val c=ComponentName.unflattenFromString(e?.id?:id)
         if(c!=null){
-            // LauncherApps has no Intent flags parameter. Retain it as fallback if the
-            // explicit launcher Intent cannot be started on this device.
-            fun systemLaunch()=runCatching{launcher.startMainActivity(c,Process.myUserHandle(),null,null)}.isSuccess
-            if(flags==0&&systemLaunch())return true
-            val main=Intent.makeMainActivity(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or flags)
-            if(runCatching{a.startActivity(main)}.isSuccess)return true
-            if(flags!=0&&systemLaunch())return true
+            if(launchPersonal(c,flags))return true
+            // An alias may switch before the package callback or the first scan.
+            // Only query Android after a failed launch, and retry at most once.
+            val user=Process.myUserHandle()
+            val current=runCatching {
+                launcher.getActivityList(c.packageName,user).singleOrNull {
+                    it.isAppEntry(user) && it.componentName.packageName==c.packageName
+                }?.componentName
+            }.getOrNull()
+            if(current!=null && current!=c){
+                rescan()
+                if(launchPersonal(current,flags))return true
+            }
         }
         val fallback=when(id){
             "phone"->Intent(Intent.ACTION_DIAL)

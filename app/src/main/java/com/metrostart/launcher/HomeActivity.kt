@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 @Suppress("DEPRECATION")
 class HomeActivity:Activity(){
     internal val prefs by lazy{getSharedPreferences("metro.v1",MODE_PRIVATE)}
-    internal val catalog by lazy{Catalog(this,prefs)}
+    internal val catalog:Catalog by lazy{Catalog(this,prefs,changes::rescan)}
     internal val pictures by lazy{Pictures(this)}
     internal val peopleFrost = WallpaperFrost(this)
     internal val widgets by lazy{WidgetShelf(this)}
