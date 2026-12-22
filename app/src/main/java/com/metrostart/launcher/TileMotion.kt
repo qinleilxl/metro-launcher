@@ -12,16 +12,17 @@ import android.view.animation.Animation
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.view.animation.Transformation
+import android.widget.HorizontalScrollView
 
 /** One clock for all visible tiles, including their live faces and wallpaper cutouts. */
 internal class TileMotion(private val host: View, private val onIdle: () -> Unit) {
     // Each target identifies the actual launchable face, including a stack's front.
     data class Target(val view: View, val cell: TileWave.Cell, val key: String)
 
-    private class Card(val view: View, val turn: TileWave.Turn, width: Int, centerY: Float,
+    private class Card(val view: View, val turn: TileWave.Turn, width: Int, scrollX: Int, centerY: Float,
                        val style: TileWave.Style, val zoomX: Float, val zoomY: Float) {
         private val layer = view.layerType
-        private val projection = TileWave.Projection(width, centerY, view.left, view.top, view.width)
+        private val projection = TileWave.Projection(width, centerY, view.left - scrollX, view.top, view.width)
         private val transform = Matrix()
         private var last = -1f
         private val originalZ = view.translationZ
@@ -208,13 +209,16 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
             }
         }
         val plan = TileWave.plan(tiles.map { it.cell }, leaving, selected, style)
-        val width = (tiles.first().view.parent as? View)?.width ?: host.width
+        val panel = tiles.first().view.parent as? View
+        val viewport = panel?.parent as? HorizontalScrollView
+        val width = viewport?.width ?: panel?.width ?: host.width
+        val scrollX = viewport?.scrollX ?: 0
         // On a scrolled page use the visible grid, so a long offscreen list cannot
         // move the perspective center far away from what the user can see.
         val centerY = (tiles.minOf { it.view.top } + tiles.maxOf { it.view.bottom }) * .5f
-        val zoomX = origin?.let { (it.left + it.right) * .5f } ?: width * .5f
+        val zoomX = origin?.let { (it.left + it.right) * .5f } ?: scrollX + width * .5f
         val zoomY = origin?.let { (it.top + it.bottom) * .5f } ?: centerY
-        cards = plan.map { Card(tiles[it.index].view, it, width, centerY, style, zoomX, zoomY) }
+        cards = plan.map { Card(tiles[it.index].view, it, width, scrollX, centerY, style, zoomX, zoomY) }
         chrome = decorations
         val total = plan.maxOf { it.delay + it.duration }
         totalMs = total

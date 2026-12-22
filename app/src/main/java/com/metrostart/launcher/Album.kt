@@ -69,7 +69,7 @@ internal class Album(private val home:HomeActivity){
     fun close(){closed=true;pause();worker.shutdownNow();main.removeCallbacksAndMessages(null)}
     fun sync(){
         if(!resumed||closed)return
-        if(!auto||!access()||home.board.owner("photo")==null){
+        if(!auto||!access()||home.board.owner("photo")==null||home.faceStyle("photo").picture!=null){
             if(observing||reading!=null||current!=null)stop()
             return
         }

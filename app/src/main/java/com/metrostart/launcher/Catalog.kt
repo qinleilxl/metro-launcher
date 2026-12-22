@@ -1,8 +1,11 @@
 package com.metrostart.launcher
 
-import android.app.Activity
 import android.content.*
 import android.content.pm.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.icu.text.Transliterator
 import android.net.Uri
@@ -45,7 +48,7 @@ internal fun initialTiles()=builtins.mapIndexed{i,e->
  Tile(e.id,when{i==4||i==5||i==10 -> "w";i in 6..9||i>=12 -> "s";else -> "m"},-1,-1)
 }
 internal val assignable=setOf("phone","sms","people","mail","calendar","photo","camera","web","store","weather","music","clock","calc","files")
-internal class Catalog(private val a:Activity,private val prefs:SharedPreferences,private val rescan:()->Unit){
+internal class Catalog(private val a:HomeActivity,private val prefs:SharedPreferences,private val rescan:()->Unit){
     private val launcher=a.getSystemService(LauncherApps::class.java)!!
     private val pm=a.packageManager
     private val translit by lazy{runCatching{Transliterator.getInstance("Han-Latin; NFD; [:Nonspacing Mark:] Remove; NFC")}.getOrNull()}
@@ -160,7 +163,7 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
         IconLibrary.currentChoice(prefs.getString(IconLibrary.preference(entry.statusKey),null))
     fun chooseIcon(entry:AppEntry, choice:String?){
         require(entry.pkg.isNotBlank())
-        require(choice==null || choice==IconLibrary.ORIGINAL || IconLibrary.find(choice)!=null)
+        require(IconLibrary.currentChoice(choice)==choice)
         prefs.edit().putString(IconLibrary.preference(entry.statusKey),choice).apply()
     }
     fun tileIcon(id:String):Drawable? {
@@ -176,8 +179,29 @@ internal class Catalog(private val a:Activity,private val prefs:SharedPreference
     fun icon(entry:AppEntry,tile:Boolean=false):Drawable? = appIcon(entry,tile,iconChoice(entry))
     fun appIcon(entry:AppEntry,tile:Boolean,choice:String?):Drawable?{
         if(entry.icon!=0)return tileIcon(entry.id)
+        if(choice==IconLibrary.FOREGROUND)return foreground(entry)?:originalIcon(entry,tile)
+        if(choice!=null && ArtworkKey.icon(choice))return a.artwork.icon(choice)?.let{BitmapDrawable(a.resources,it)}
+            ?:originalIcon(entry,tile)
         val glyph=IconLibrary.resolve(entry.pkg,choice,automaticIcons)
         return glyph?.let{a.getDrawable(glyphResource(it.key))} ?: originalIcon(entry,tile)
+    }
+    fun foreground(entry:AppEntry):Drawable? {
+        val key="foreground/${entry.id}"
+        icons[key]?.let{return it.newDrawable(a.resources)}
+        val adaptive=originalIcon(entry,true) as? AdaptiveIconDrawable ?: return null
+        val layer=adaptive.foreground?.mutate() ?: return null
+        // Trim the transparent safe area without applying the system mask or stretching the artwork.
+        return runCatching {
+            val size=384
+            val image=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+            layer.setBounds(0,0,size,size)
+            layer.draw(Canvas(image))
+            val pixels=IntArray(size*size)
+            image.getPixels(pixels,0,size,0,0,size,size)
+            val crop=foregroundBounds(pixels,size) ?: return null
+            val square=Bitmap.createBitmap(image,crop.left,crop.top,crop.side,crop.side)
+            BitmapDrawable(a.resources,square).also{icon->icon.constantState?.let{icons.put(key,it)}}
+        }.getOrNull()
     }
     fun originalIcon(entry:AppEntry,tile:Boolean=false):Drawable?{
         if(entry.icon!=0)return a.getDrawable(entry.icon)

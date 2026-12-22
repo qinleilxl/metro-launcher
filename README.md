@@ -1,8 +1,15 @@
-# Metro Launcher 0.3.40
+# Metro Launcher 0.3.42
 
-受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，竖屏布局，无需 Root 或刷机。
+受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.40 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.40/Metro-Launcher-0.3.40.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.40/Metro-Launcher-0.3.40.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.40) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.42 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.42/Metro-Launcher-0.3.42.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.42/Metro-Launcher-0.3.42.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.42) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.42 · 平板布局与磁贴定制
+
+- **[平板横竖屏布局](docs/guide.md#平板布局)**　大屏可容纳更多磁贴。竖屏上下滚动，横屏左右滚动。两个方向分别记住磁贴位置、尺寸和滚动进度。
+- **隐藏状态栏**　在「桌面设置 → 颜色与壁纸」开启。从屏幕顶端下滑可临时查看状态栏，其他应用不受影响。
+- **[自定义图标和磁贴背景](docs/guide.md#自定义图标和磁贴背景)**　可导入图片、使用分层图标的前景，也能为聚合磁贴的每一面分别设置背景。
+- **应用入口修复**　修复了多邻国等应用切换启动图标后，原有磁贴可能失效的问题。
 
 ## 0.3.40 · 聚合磁贴
 
@@ -77,7 +84,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 输出为 `build/Metro-Launcher.apk`，包名为 `com.metrostart.launcher`。首次构建会在 `.local-signing/` 创建本地签名。请保管好该目录，不要提交到版本库。自签名 APK 无法直接覆盖安装本仓库的发布版，建议使用独立模拟器测试。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.40.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.42.apk.sha256`。
 
 ## 许可与致谢
 

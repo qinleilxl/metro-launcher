@@ -49,6 +49,7 @@ internal class Pages(private val home:HomeActivity):FrameLayout(home){
     private var fraction=0f
     private var x0=0f; private var y0=0f; private var start=0L
     private var axis=0
+    private var canOpenDrawer=false
     private var anim:ValueAnimator?=null
     init{
         addView(board);addView(apps);apps.visibility=INVISIBLE
@@ -78,10 +79,14 @@ internal class Pages(private val home:HomeActivity):FrameLayout(home){
     override fun onInterceptTouchEvent(ev:MotionEvent):Boolean{
         if(board.editing||(drawer&&apps.multi))return false
         when(ev.actionMasked){
-            MotionEvent.ACTION_DOWN->{x0=ev.x;y0=ev.y;axis=0;start=ev.eventTime}
+            MotionEvent.ACTION_DOWN->{
+                x0=ev.x;y0=ev.y;axis=0;start=ev.eventTime
+                // Reaching the end during a fling must not turn that same swipe into a page change.
+                canOpenDrawer=board.atDrawerEdge()
+            }
             MotionEvent.ACTION_MOVE->{
                 val dx=ev.x-x0;val dy=ev.y-y0
-                if(abs(dx)>slop&&abs(dx)>abs(dy)*1.2f&&((drawer&&dx>0)||(!drawer&&dx<0))){
+                if(abs(dx)>slop&&abs(dx)>abs(dy)*1.2f&&((drawer&&dx>0)||(!drawer&&canOpenDrawer&&dx<0))){
                     axis=1;anim?.cancel();return true
                 }
             }

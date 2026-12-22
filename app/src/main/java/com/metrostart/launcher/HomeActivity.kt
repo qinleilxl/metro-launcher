@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
+import android.content.pm.ActivityInfo
 import android.content.pm.LauncherApps
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
@@ -20,6 +21,7 @@ class HomeActivity:Activity(){
     internal val prefs by lazy{getSharedPreferences("metro.v1",MODE_PRIVATE)}
     internal val catalog:Catalog by lazy{Catalog(this,prefs,changes::rescan)}
     internal val pictures by lazy{Pictures(this)}
+    internal val artwork by lazy{Artwork(this)}
     internal val peopleFrost = WallpaperFrost(this)
     internal val widgets by lazy{WidgetShelf(this)}
     internal val album by lazy{Album(this)}
@@ -34,6 +36,8 @@ class HomeActivity:Activity(){
     internal var wallVisible=false
         private set
     internal val board by lazy{Board(this)}
+    internal lateinit var boardFormat:BoardFormat
+        private set
     internal val pages by lazy{Pages(this)}
     internal val io=Executors.newSingleThreadExecutor()
     private val ui=Handler(Looper.getMainLooper())
@@ -173,36 +177,70 @@ class HomeActivity:Activity(){
     private fun isLight(config:Configuration) =
         backgroundMode.isLight((config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
-    private var pendingTheme=false
+    internal var statusBarHidden:Boolean
+        get()=prefs.getBoolean("hideStatusBar",false)
+        set(hidden){
+            prefs.edit().putBoolean("hideStatusBar",hidden).apply()
+            applyStatusBar(hidden)
+        }
+
+    private fun applyStatusBar(hidden:Boolean){
+        if(Build.VERSION.SDK_INT>=30){
+            val controller=window.insetsController?:return
+            if(hidden){
+                controller.systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.statusBars())
+            }else{
+                controller.systemBarsBehavior=WindowInsetsController.BEHAVIOR_DEFAULT
+                controller.show(WindowInsets.Type.statusBars())
+            }
+        }else{
+            // Keep the theme flags and let adjustResize continue to handle the keyboard.
+            val decor=window.decorView
+            val flags=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            decor.systemUiVisibility=if(hidden)decor.systemUiVisibility or flags
+                else decor.systemUiVisibility and flags.inv()
+        }
+    }
+
+    private fun Configuration.format()=BoardFormat(smallestScreenWidthDp,screenWidthDp,screenHeightDp,
+        orientation==Configuration.ORIENTATION_LANDSCAPE)
+    private fun needsRecreation(config:Configuration):Boolean{
+        val next=config.format()
+        return palette.light!=isLight(config) || boardFormat.tablet!=next.tablet ||
+            boardFormat.horizontal!=next.horizontal || boardFormat.lanes!=next.lanes
+    }
+    private var pendingConfiguration=false
     internal fun selectBackground(mode:BackgroundMode){
         if(mode == backgroundMode)return
         backgroundMode=mode
         prefs.edit().putString("backgroundMode",mode.name).apply()
-        pendingTheme=false
-        if(palette.light!=isLight(resources.configuration))recreate()
+        pendingConfiguration=false
+        if(needsRecreation(resources.configuration))recreate()
     }
     override fun onConfigurationChanged(newConfig:Configuration){
         super.onConfigurationChanged(newConfig)
-        pendingTheme=palette.light!=isLight(newConfig)
-        applyPendingTheme()
+        // A resized window can cross several cell widths without changing
+        // Android's resource qualifiers or restarting this activity.
+        pendingConfiguration=needsRecreation(newConfig)
+        applyPendingConfiguration()
     }
-    // A scheduled night change must not discard an unsaved edit or a dialog
-    // (for example, a half-entered API key). Wait until the user finishes.
-    private val refreshTheme=Runnable{
-        if(pendingTheme && active && hasWindowFocus() && !board.editing && !pages.apps.multi &&
+    // A night change or resize must not discard an unsaved edit or a dialog.
+    private val refreshConfiguration=Runnable{
+        if(pendingConfiguration && active && hasWindowFocus() && !board.editing && !pages.apps.multi &&
             (dialogPage==null || settingsScroll()!=null) && !isFinishing && !isDestroyed){
-            pendingTheme=false
+            pendingConfiguration=false
             recreate()
         }
     }
-    internal fun applyPendingTheme(){
-        if(pendingTheme){
-            ui.removeCallbacks(refreshTheme)
-            ui.post(refreshTheme)
+    internal fun applyPendingConfiguration(){
+        if(pendingConfiguration){
+            ui.removeCallbacks(refreshConfiguration)
+            ui.post(refreshConfiguration)
         }
     }
     private fun settingsScroll()=dialogPage?.findViewWithTag<ScrollView>("settingsScroll")
-    // Keep only data across theme recreation. No old views or Activity references.
+    // Retain data across configuration changes, never old views or activities.
     private data class Position(val board:Board.Session, val cubes:Map<String,StackCube>,
                                 val drawer:AppsPane.Position?, val settingsY:Int?, val appearance:Boolean)
     override fun onRetainNonConfigurationInstance():Any =
@@ -217,6 +255,9 @@ class HomeActivity:Activity(){
         palette=MetroPalette(isLight(resources.configuration))
         setTheme(if(palette.light) R.style.MetroLight else R.style.Metro)
         super.onCreate(state)
+        boardFormat=resources.configuration.format()
+        val orientation=if(boardFormat.tablet)ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if(requestedOrientation!=orientation)requestedOrientation=orientation
         val position=lastNonConfigurationInstance as? Position
         // Android may recreate Home after reclaiming its process behind another app.
         wasAway=position==null && intent.hasCategory(Intent.CATEGORY_HOME)
@@ -278,7 +319,7 @@ class HomeActivity:Activity(){
         board.onEdit={editing->
             syncPreviewTargets()
             if(!editing){
-                applyPendingTheme()
+                applyPendingConfiguration()
                 if(active)weather.refreshIfDue()
             }
         }
@@ -288,7 +329,13 @@ class HomeActivity:Activity(){
         board.onSave=::save
         board.accent=accent
         if(position!=null)stackCubes.putAll(position.cubes)
-        board.load(load())
+        artwork.prune()
+        val stored=load(boardFormat.layoutKey)
+        val initial=stored ?: load(boardFormat.otherKey)?.withPlacements(emptyList()) ?: initialTiles()
+        board.load(initial)
+        // A narrower window may temporarily displace a tile. Keep its saved
+        // coordinates until an edit, but commit the first placement of new pins.
+        if(boardFormat.tablet && (stored==null || stored.any { it.x<0 || it.y<0 }))save(board.tiles)
         widgets.cleanup(board.tiles)
         root.addView(pages,FILL,FILL);setContentView(root)
         // PhoneWindow needs an installed decor view before it can supply the controller.
@@ -296,29 +343,44 @@ class HomeActivity:Activity(){
             val bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(if(palette.light)bars else 0,bars)
         }
+        if(statusBarHidden)applyStatusBar(true)
         updateWall()
+        // A rotation must not restore the other grid's scroll axis or undo history.
+        val session=position?.board
+        if(session!=null && session.horizontal==boardFormat.horizontal && session.lanes==boardFormat.lanes)
+            board.restore(session)
+        else board.restoreOffset(prefs.getInt(boardFormat.offsetKey,0))
         if(position!=null){
-            board.restore(position.board)
             position.drawer?.let{pages.go(true,false);pages.apps.restore(it)}
             position.settingsY?.let{settings(if(position.appearance)0 else it);if(position.appearance)appearanceSettings(it)}
-        } else board.restoreOffset(prefs.getInt("boardOffset", 0))
+        }
         runCatching{getSystemService(LauncherApps::class.java)?.registerCallback(changes,ui)}
         scan.run()
     }
-    private fun save(items:List<Tile>){
+    private fun encodeLayout(items:List<Tile>):String{
         val arr=JSONArray()
         items.forEach{
             val row=JSONArray().put(it.id).put(it.size).put(it.x).put(it.y)
             if(it.folder||it.stack)row.put(JSONArray(it.members)).put(it.title)
             arr.put(row)
         }
+        return arr.toString()
+    }
+    private fun save(items:List<Tile>){
+        val edit=prefs.edit().putString(boardFormat.layoutKey,encodeLayout(items))
+        // Shared widget IDs, pins and folders must be updated atomically on both boards.
+        val other=load(boardFormat.otherKey)
+        if(other!=null || boardFormat.tablet){
+            val synced=items.withPlacements(other.orEmpty())
+            if(synced!=other)edit.putString(boardFormat.otherKey,encodeLayout(synced))
+        }
+        edit.apply()
         stackCubes.keys.retainAll(items.filter{it.stack}.map{it.id}.toSet())
-        prefs.edit().putString("layout",arr.toString()).apply()
         syncPreviewTargets()
         album.sync()
     }
-    private fun load()=runCatching{
-        val arr=JSONArray(prefs.getString("layout",null)?:return@runCatching initialTiles())
+    private fun load(key:String):List<Tile>?=runCatching{
+        val arr=JSONArray(prefs.getString(key,null)?:return@runCatching null)
         (0 until arr.length()).mapNotNull{i->
             val row=arr.optJSONArray(i)?:return@mapNotNull null
             val t=Tile(row.optString(0),row.optString(1,"m"),row.optInt(2,-1),row.optInt(3,-1))
@@ -327,8 +389,9 @@ class HomeActivity:Activity(){
                 TileGrid.group(t.id,row.optString(5),(0 until members.length()).map{members.optString(it)},t,legacy=true)
             }
         }
-    }.getOrElse{initialTiles()}
+    }.getOrNull()
     internal fun reset(){
+        prefs.edit().remove(boardFormat.otherKey).remove("boardOffset").remove("boardOffsetLandscape").apply()
         val list=initialTiles()
         board.load(list);save(board.tiles);widgets.cleanup(board.tiles)
         home();board.top()
@@ -414,7 +477,8 @@ class HomeActivity:Activity(){
             pages.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             syncPreviewTargets()
         }
-        applyPendingTheme()
+        if((v is TileEditor || v is IconGallery) && dialogPage !is TileEditor)artwork.prune()
+        applyPendingConfiguration()
     }
     internal fun showPage(v:View,animate:Boolean=true){
         hideKeyboard()
@@ -426,6 +490,7 @@ class HomeActivity:Activity(){
         revealPage(v,back=false,animate=animate)
     }
     internal fun dismissPages(){
+        if(parents.any{it is TileEditor || it is IconGallery})artwork.prune()
         parents.clear()
         closePage()
     }
@@ -499,8 +564,9 @@ class HomeActivity:Activity(){
     }
     override fun onWindowFocusChanged(focus:Boolean){
         super.onWindowFocusChanged(focus)
+        if(focus&&statusBarHidden)applyStatusBar(true)
         tileMotion.focusChanged(focus)
-        if(focus){applyPendingTheme(); (dialogPage as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
+        if(focus){applyPendingConfiguration(); (dialogPage as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
         if(active)syncPreviewTargets()
     }
     override fun onStart(){
@@ -538,8 +604,8 @@ class HomeActivity:Activity(){
     override fun onPause(){
         ui.removeCallbacks(refreshHome)
         // HOME activities can be recreated without saved instance state after process death.
-        if(board.isLaidOut && !board.editing && board.offset != prefs.getInt("boardOffset",0))
-            prefs.edit().putInt("boardOffset",board.offset).apply()
+        if(board.isLaidOut && !board.editing && board.offset != prefs.getInt(boardFormat.offsetKey,0))
+            prefs.edit().putInt(boardFormat.offsetKey,board.offset).apply()
         if(tileMotion.dispatched)wasAway=true
         tileMotion.paused()
         active=false;weather.pause();syncPreviewTargets();deviceData.pause();album.pause();ui.removeCallbacks(timer);super.onPause()
@@ -570,7 +636,7 @@ class HomeActivity:Activity(){
             dialogPage!=null->closePage()
             board.editing->board.finishEdit()
             pages.drawer->{if(!pages.apps.clearSearch())pages.go(false)}
-            board.getChildAt(0).canScrollVertically(-1)->board.top()
+            board.offset>0->board.top()
             else->{
                 val homeIntent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 val current=homeIntent.resolveActivity(packageManager)?.packageName
@@ -605,6 +671,12 @@ class HomeActivity:Activity(){
             752->pages.apps.uninstallResult(result)
             710,711->widgets.result(request,result)
             720,721->if(result==RESULT_OK&&data!=null)importPictures(data,request==720)
+            PICK_ICON,PICK_BACKGROUND->if(result==RESULT_OK){
+                val uri=data?.data
+                if(uri==null)toast("无法读取图片")
+                else if(request==PICK_ICON)(dialogPage as? IconGallery)?.importIcon(uri)
+                else (dialogPage as? TileEditor)?.importBackground(uri)
+            }
         }
     }
 }

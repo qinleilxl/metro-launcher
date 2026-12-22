@@ -2,6 +2,7 @@ package com.metrostart.launcher
 
 import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.*
 import android.view.*
@@ -164,11 +165,19 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
                     caption.gravity=if(empty)Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     positionLabel.setTextColor(ink)
                     caption.setTextColor(ink)
+                    val picture=style?.picture
+                    if(icon.tag!=picture){
+                        icon.tag=picture
+                        icon.background=null
+                        if(picture!=null)artwork.render(picture,dp(47),dp(47)){bitmap->
+                            if(icon.tag==picture && bitmap!=null)icon.background=BitmapDrawable(resources,bitmap)
+                        }
+                    }
                     if(empty){
                         icon.setImageResource(R.drawable.g_plus)
                         icon.setColorFilter(palette.foreground)
                     }else{
-                        icon.setImageDrawable(memberIcon(id))
+                        icon.setImageDrawable(if(style?.showIcon==false && picture!=null)null else memberIcon(id))
                         icon.colorFilter=if(style?.darkIcon==true)darkIconFilter else null
                     }
                     caption.text=if(empty)"选择应用" else style?.title.orEmpty().ifBlank{memberName(id)}

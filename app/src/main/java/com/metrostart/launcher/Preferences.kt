@@ -4,8 +4,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.*
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.view.*
 import android.widget.*
@@ -112,6 +110,12 @@ internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
         if(choice!=null)selectBackground(choice)
     }
     body.addView(modes,FILL,dp(48))
+    body.addView(Switch(this).apply{
+        text="隐藏状态栏";textSize=19f;setTextColor(palette.foreground)
+        isChecked=statusBarHidden
+        setOnCheckedChangeListener{_,hidden->statusBarHidden=hidden}
+    },FILL,dp(48))
+    body.addView(label("仅在 Metro 桌面内生效。从屏幕顶端下滑可临时查看状态栏。",14,palette.muted))
     lateinit var swatches:AccentGrid
     val opacity=SeekBar(this)
     fun tint(){
@@ -199,7 +203,12 @@ internal fun HomeActivity.instructions() {
             else if (index == 1) gestureHelp()
             else {
                 val (title, message) = when (index) {
-                    2 -> "固定与整理磁贴" to "左滑打开应用列表，长按应用即可固定或多选。\n\n长按磁贴进入编辑。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。"
+                    2 -> {
+                        val intro=if(boardFormat.tablet)
+                            "竖屏上下滚动，横屏左右滚动。横屏点右下角「所有应用」，或滚到最右端再左滑。固定的内容共用，位置和大小分开保存。"
+                        else "左滑打开应用列表，长按应用即可固定或多选。"
+                        "固定与整理磁贴" to "$intro\n\n长按磁贴进入编辑。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。"
+                    }
                     3 -> "聚合磁贴" to "在桌面设置中新建聚合磁贴，最多放入 6 个应用。\n\n长按聚合磁贴，点「设置 → 设置应用与位置」。长按图标拖到另一面可互换，拖到空位可移动。点图标更换应用，右上角 × 移除，右下角齿轮单独设置。点「撤销」还原上一步，点「完成」保存布局。\n\n按住磁贴直到轻轻下沉，再滑动切换应用。手指不用抬起，可以先横滑再竖滑，也可以先竖滑再横滑。直接滑动可滚动桌面。"
                     else -> "应用分身" to "在手机系统中创建分身，再到「所有应用」搜索「分身」。带 Ⅱ 标识的应用可以单独固定。部分系统只在自带桌面显示分身。"
                 }
@@ -209,7 +218,8 @@ internal fun HomeActivity.instructions() {
     }
 
 internal fun HomeActivity.resetPrompt() {
-        AlertDialog.Builder(this).setTitle("恢复初始布局？").setMessage("将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。")
+        val scope=if(boardFormat.tablet || prefs.contains("layoutLandscape"))"横屏和竖屏都会恢复初始布局。" else ""
+        AlertDialog.Builder(this).setTitle("恢复初始布局？").setMessage("${scope}将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。")
             .setPositiveButton("恢复"){_,_->reset()}.setNegativeButton("取消",null).show()
     }
 internal fun HomeActivity.pickPictures(wall:Boolean){
@@ -227,22 +237,7 @@ internal fun HomeActivity.importPictures(data:Intent,wall:Boolean){
             if(uri.scheme!="content")continue
             runCatching{
                 val limit=if(wall)1920 else 960
-                val bitmap=if(Build.VERSION.SDK_INT>=28){
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)){decoder,info,_->
-                        val size=info.size
-                        val side=if(wall)limit else PhotoPan.decodeLimit(size.width,size.height,limit)
-                        val ratio=side.toFloat()/maxOf(size.width,size.height)
-                        if(ratio<1)decoder.setTargetSize((size.width*ratio).toInt().coerceAtLeast(1),(size.height*ratio).toInt().coerceAtLeast(1))
-                        decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
-                }else{
-                    val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-                    contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}
-                    opts.inJustDecodeBounds=false
-                    val side=if(wall)limit else PhotoPan.decodeLimit(opts.outWidth,opts.outHeight,limit)
-                    while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>side)opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
-                    contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,opts)}?:error("invalid image")
-                }
+                val bitmap=decodePicture(uri,limit,panorama=!wall)
                 val name=if(wall)"localWall" else "local$count"
                 val tmp=File(filesDir,"$name.tmp")
                 tmp.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,89,it))}

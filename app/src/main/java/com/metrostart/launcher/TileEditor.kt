@@ -1,7 +1,8 @@
 package com.metrostart.launcher
 
 import android.app.AlertDialog
-import android.graphics.Color
+import android.graphics.Canvas
+import android.net.Uri
 import android.text.InputFilter
 import android.text.TextUtils
 import android.view.*
@@ -41,7 +42,11 @@ internal fun HomeActivity.customizeApp(id:String){
     val owner=board.owner(id)
     val key=if(id in builtinMap || owner==null)id else if(owner.simple)owner.id else
         owner.members.firstOrNull{it.isNotBlank()&&catalog.pinKey(it)==catalog.pinKey(id)} ?: id
-    val tile=owner?.takeIf{it.id==key}?:initialTiles().firstOrNull{it.id==key}?:Tile(key)
+    val tile=when{
+        owner?.stack==true->Tile(key,owner.size)
+        owner?.id==key->owner
+        else->initialTiles().firstOrNull{it.id==key}?:Tile(key)
+    }
     showPage(TileEditor(this,tile,id))
 }
 internal fun HomeActivity.tileEditor(tile:Tile)=showPage(TileEditor(this,tile))
@@ -52,15 +57,9 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
     val order=listOf("people","photo","calendar","weather","music","clock","battery","note")
     fun rowFor(tile:Tile){
         val name=if(tile.simple)faceStyle(tile.id).title.ifBlank{catalog.label(tile.id)} else tile.title
-        val entry=catalog.find(tile.id)
-        val glyph=when{
-            tile.stack->R.drawable.g_cells
-            tile.folder->R.drawable.g_files
-            else->builtinMap[tile.id]?.icon?:0
-        }
         val cover=ImageView(this).apply{
-            if(glyph!=0)setImageResource(glyph)
-            else setImageDrawable(entry?.let{catalog.icon(it)})
+            if(tile.simple)setImageDrawable(catalog.tileIcon(tile.id))
+            else setImageResource(if(tile.stack)R.drawable.g_cells else R.drawable.g_files)
             setBackgroundColor(accent);pad(6,6)
         }
         val owner=board.owner(tile.id)
@@ -192,9 +191,10 @@ internal class TileEditor(
             val scale=minOf((sample.height-a.dp(10))/h.toFloat(),(sample.width-a.dp(12))/w.toFloat(), a.resources.displayMetrics.density*1.15f)
             val area=FrameLayout(a)
             if(a.wallVisible){
-                area.setBackgroundColor(Color.BLACK)
-                area.addView(ImageView(a).apply{
-                    setImageBitmap(a.pictures.get("localWall"));scaleType=ImageView.ScaleType.CENTER_CROP;alpha=.78f
+                area.addView(object:View(a){
+                    override fun onDraw(canvas:Canvas){
+                        a.board.drawWallpaperPreview(canvas,t,width,height)
+                    }
                 },FILL,FILL)
             }
             area.addView(TileFace(a,t,draft,previewOnly=true),FILL,FILL)
@@ -217,6 +217,7 @@ internal class TileEditor(
     }
     private fun save(){
         a.saveStyle(key,draft,overrides)
+        if(key=="photo" && draft.picture!=original.picture)a.album.sync()
         if(draft.background=="custom" && draft.color!=original.color)a.rememberColor(draft.color)
         if(requestedId!=key && requestedId !in builtinMap && draft.title!=original.title){
             a.prefs.edit().putString("face.$requestedId.name",draft.title.trim())
@@ -265,39 +266,70 @@ internal class TileEditor(
             .setPositiveButton("确定"){_,_->change(draft.copy(title=field.text.toString().trim()));rerender()}
             .setNegativeButton("取消",null).setNeutralButton("恢复默认"){_,_->change(draft.copy(title=""));rerender()}.show()
     }
+    fun importBackground(uri:Uri){
+        a.editArtwork(this,uri,tile){usePicture(it)}
+    }
+    private fun usePicture(picture:TilePicture){
+        isBig=false
+        change(draft.copy(background="picture",picture=picture),"bg")
+        rerender()
+    }
     private fun appearance(){
         val bg=linkedMapOf("default" to "跟随全局","accent" to "主题色")
         if(app!=null)bg["original"]="应用原色"
-        bg["transparent"]="透明";bg["custom"]="自选颜色"
+        bg["transparent"]="透明";bg["custom"]="自选颜色";bg["picture"]="自定义图片"
         val choice=if(draft.background=="custom")"自选颜色  "+AccentColors.hex(draft.color)
             else bg[draft.background].orEmpty()
-        panel.entry("背景颜色",if("bg" in overrides)choice else "跟随全局"){
-            a.choose("背景颜色",bg.values.toList()){i->
+        panel.entry("磁贴背景",if("bg" in overrides)choice else "跟随全局"){
+            a.choose("磁贴背景",bg.values.toList()){i->
                 val id=bg.keys.elementAt(i)
-                if(id=="custom"){
+                if(id=="picture")a.pickArtwork(PICK_BACKGROUND)
+                else if(id=="custom"){
                     a.chooseTileColor(if(draft.background=="custom")draft.color else a.accent){color->
-                        change(draft.copy(background=id,color=color),"bg");rerender()
+                        change(draft.copy(background=id,color=color,picture=null),"bg");rerender()
                     }
                 }else{
-                    if(id=="default"){overrides.remove("bg");change(draft.copy(background=inherited.background))}
-                    else change(draft.copy(background=id),"bg")
+                    if(id=="default"){overrides.remove("bg");change(draft.copy(background=inherited.background,picture=null))}
+                    else change(draft.copy(background=id,picture=null),"bg")
                     rerender()
                 }
             }
+        }
+        draft.picture?.let { image ->
+            panel.entry("调整图片","裁剪、透明度、遮罩、饱和度和模糊",R.drawable.g_edit){
+                a.editArtwork(this,null,tile,image){usePicture(it)}
+            }
+            panel.entry("更换图片",icon=R.drawable.g_photo){a.pickArtwork(PICK_BACKGROUND)}
+            if(key=="photo"||key=="people")panel.info("使用自定义背景时暂停显示照片和头像。切换其他背景可恢复。")
         }
         panel.entry("名称",draft.title.ifBlank{name}){rename()}
         a.checkRow(body,"显示磁贴名称",draft.showLabel){change(draft.copy(showLabel=it),"label");rerender()}
         if(draft.showLabel)a.checkRow(body,"使用黑色标签",draft.darkLabel){change(draft.copy(darkLabel=it))}
         if(key !in setOf("calendar","clock","battery") || app!=null){
             panel.heading("图标")
-            if(app!=null)panel.entry("更换图标","Metro 图标库或原始图标"){
-                a.showPage(IconGallery(a,app){choice->change(draft.copy(previewIcon=true,iconPick=choice))})
+            if(app!=null){
+                val selected=if(draft.previewIcon)draft.iconPick else a.catalog.iconChoice(app)
+                val title=when{
+                    ArtworkKey.icon(selected)->"自定义图片"
+                    selected==IconLibrary.FOREGROUND->"分层图标 · 仅前景"
+                    selected==IconLibrary.ORIGINAL->"原图标"
+                    else->IconLibrary.find(selected)?.name?:"自动 · Metro 图标库、分层或图片"
+                }
+                panel.entry("更换图标",title){
+                    a.showPage(IconGallery(a,app,selected){choice->
+                        change(draft.copy(previewIcon=true,iconPick=choice))
+                        rerender()
+                    })
+                }
             }
-            a.checkRow(body,"使用黑色图标",draft.darkIcon){change(draft.copy(darkIcon=it))}
-            a.checkRow(body,"图标铺满",draft.fill){change(draft.copy(fill=it));rerender()}
-            if(!draft.fill)slider("图标大小",draft.scale,35,180){change(draft.copy(scale=it))}
-            slider("水平偏移",draft.dx,-40,40){change(draft.copy(dx=it))}
-            slider("垂直偏移",draft.dy,-40,40){change(draft.copy(dy=it))}
+            a.checkRow(body,"显示磁贴图标",draft.showIcon){change(draft.copy(showIcon=it));rerender()}
+            if(draft.showIcon){
+                a.checkRow(body,"使用黑色图标",draft.darkIcon){change(draft.copy(darkIcon=it))}
+                a.checkRow(body,"图标铺满",draft.fill){change(draft.copy(fill=it));rerender()}
+                if(!draft.fill)slider("图标大小",draft.scale,35,180){change(draft.copy(scale=it))}
+                slider("水平偏移",draft.dx,-40,40){change(draft.copy(dx=it))}
+                slider("垂直偏移",draft.dy,-40,40){change(draft.copy(dy=it))}
+            }
         }
         panel.entry("恢复跟随全局","清除这块磁贴的外观、名称和动效覆盖",R.drawable.g_reset){
             overrides.clear()

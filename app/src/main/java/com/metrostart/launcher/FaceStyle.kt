@@ -14,7 +14,8 @@ internal data class FaceStyle(
     val fill:Boolean=false, val liveStyle:String="flip", val density:String="normal",
     val peopleMotion:Boolean=true, val peopleShade:Boolean=true,
     val background:String="default", val color:Int=0, val frost:Int=2,
-    val previewIcon:Boolean=false, val iconPick:String?=null
+    val previewIcon:Boolean=false, val iconPick:String?=null,
+    val showIcon:Boolean=true, val picture:TilePicture?=null
 )
 
 internal fun HomeActivity.globalFace(id:String):FaceStyle {
@@ -30,6 +31,20 @@ internal fun HomeActivity.faceStyle(id:String):FaceStyle {
     val base=globalFace(id)
     val k="face.$id."
     if(!prefs.contains(k+"version"))return base
+    val background=prefs.getString(k+"bg",base.background)?:base.background
+    val picture=if(background!="picture")null else prefs.getString(k+"picture",null)
+        ?.takeIf(ArtworkKey::tile)?.let { file ->
+            TilePicture(file,ImageCrop(
+                prefs.getInt(k+"zoom",100).coerceIn(100,300),
+                prefs.getInt(k+"cropX",50).coerceIn(0,100),
+                prefs.getInt(k+"cropY",50).coerceIn(0,100),
+                prefs.getInt(k+"dim",25).coerceIn(0,85),
+                prefs.getInt(k+"transparency",0).coerceIn(0,100),
+                prefs.getInt(k+"saturation",100).coerceIn(0,200),
+                prefs.getInt(k+"blur",0).coerceIn(0,100),
+                prefs.getBoolean(k+"mirror",false)
+            ))
+        }
     return FaceStyle(
         prefs.getString(k+"name","").orEmpty(),prefs.getInt(k+"scale",100).coerceIn(35,180),
         prefs.getInt(k+"x",0).coerceIn(-40,40),prefs.getInt(k+"y",0).coerceIn(-40,40),
@@ -37,8 +52,9 @@ internal fun HomeActivity.faceStyle(id:String):FaceStyle {
         prefs.getBoolean(k+"text",false),prefs.getBoolean(k+"fill",false),
         prefs.getString(k+"motion",base.liveStyle)?:base.liveStyle,
         prefs.getString(k+"density","normal")?:"normal",prefs.getBoolean(k+"turn",true),
-        prefs.getBoolean(k+"shade",true),prefs.getString(k+"bg",base.background)?:base.background,
-        prefs.getInt(k+"color",0),prefs.getInt(k+"frost",2).coerceIn(0,3)
+        prefs.getBoolean(k+"shade",true),background,
+        prefs.getInt(k+"color",0),prefs.getInt(k+"frost",2).coerceIn(0,3),
+        showIcon=prefs.getBoolean(k+"showIcon",true),picture=picture
     )
 }
 
@@ -54,6 +70,17 @@ internal fun HomeActivity.saveStyle(id:String, style:FaceStyle, overrides:Set<St
         if("label" in overrides)e.putBoolean(k+"label",showLabel)else e.remove(k+"label")
         if("motion" in overrides)e.putString(k+"motion",liveStyle)else e.remove(k+"motion")
         if("bg" in overrides)e.putString(k+"bg",background)else e.remove(k+"bg")
+        e.putBoolean(k+"showIcon",showIcon)
+        if("bg" in overrides && background=="picture" && picture!=null){
+            val crop=picture.crop
+            e.putString(k+"picture",picture.file).putInt(k+"zoom",crop.zoom)
+                .putInt(k+"cropX",crop.x).putInt(k+"cropY",crop.y).putInt(k+"dim",crop.shade)
+                .putInt(k+"transparency",crop.transparency).putInt(k+"saturation",crop.saturation)
+                .putInt(k+"blur",crop.blur).putBoolean(k+"mirror",crop.mirror)
+        }else{
+            for(field in listOf("picture","zoom","cropX","cropY","dim","transparency","saturation","blur","mirror"))
+                e.remove(k+field)
+        }
         if(previewIcon)catalog.find(id)?.takeIf{it.pkg.isNotEmpty()}?.let{
             e.putString(IconLibrary.preference(it.statusKey),iconPick)
         }
@@ -114,6 +141,7 @@ internal fun HomeActivity.faceColor(id:String,style:FaceStyle):Int {
         "transparent"->return if(wallVisible) Color.TRANSPARENT else if(palette.light) 0xff616161.toInt() else Color.BLACK
         "custom"->style.color
         "original"->appTint(id)
+        "picture"->return if(wallVisible && style.picture!=null)Color.TRANSPARENT else accent
         "accent"->accent
         else->when(id){"note"->0xff80399f.toInt();"files"->0xffe87508.toInt();"battery"->0xff55a40b.toInt();else->accent}
     }

@@ -236,24 +236,30 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             }
             if(config.enabled("settings"))controls.icon(button(R.drawable.g_settings,"桌面设置",side){home.settings()})
         }
-        val more=home.label(if(multi)"取消" else "•••",if(multi)15 else 18).apply{
-            gravity=Gravity.CENTER
-            contentDescription=if(multi)"取消选择" else "更多应用选项"
-            press{
-                if(multi)setSelecting(false)
-                else home.choose("应用列表",listOf("选择多个应用","应用列表设置","添加内置磁贴","桌面设置")) { i ->
-                    when(i) {
-                        0->setSelecting(true)
-                        1->home.drawerSettings()
-                        2->home.pinBuiltins()
-                        else->home.settings()
-                    }
-                }
-            }
+        if(multi) {
+            controls.addView(home.label("取消",15).apply{
+                gravity=Gravity.CENTER
+                minWidth=home.dp(48)
+                isSingleLine=true
+                contentDescription="取消选择"
+                press{setSelecting(false)}
+            },AUTO,home.dp(48))
+        } else {
+            controls.icon(button(R.drawable.g_more,"更多应用选项"){showOptions()})
         }
-        controls.icon(more)
         head.setPadding(0,0,0,home.dp(6))
         categoryStrip.visibility=if(config.grouping==2&&!expanded)VISIBLE else GONE
+    }
+
+    private fun showOptions(){
+        home.choose("应用列表",listOf("选择多个应用","应用列表设置","添加内置磁贴","桌面设置")) { i ->
+            when(i) {
+                0->setSelecting(true)
+                1->home.drawerSettings()
+                2->home.pinBuiltins()
+                else->home.settings()
+            }
+        }
     }
 
     fun fraction(value:Float) {
@@ -375,7 +381,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         if(!on){
             queueContacts()
             if(!searching)restoreScroll()
-            home.applyPendingTheme()
+            home.applyPendingConfiguration()
         }
     }
     private fun commitSelection(){

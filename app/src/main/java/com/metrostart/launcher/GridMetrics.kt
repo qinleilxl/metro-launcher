@@ -2,11 +2,48 @@ package com.metrostart.launcher
 
 import kotlin.math.roundToInt
 
-/** Use the board's pixel grid even before a new widget has been bound or measured. */
-internal class GridMetrics(width: Int) {
-    val margin = (width * (10f / 390f)).roundToInt()
-    val gap = (width * (7f / 390f)).roundToInt()
-    val step = maxOf(1f, (width - 2 * margin + gap) / TileGrid.COLUMNS.toFloat())
+/** Pick lanes once per window configuration. Insets or a keyboard may change
+ * the measured cell size, but must not reshuffle the saved coordinates. */
+internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landscape: Boolean) {
+    private companion object {
+        const val MARGIN_DP = 16
+        const val GAP_DP = 8
+        const val CELL_DP = 58
+    }
+    val tablet = smallestDp >= 600
+    val horizontal = tablet && landscape
+    val footerDp = if (horizontal) 60 else 0
+    private val crossDp = if (horizontal) heightDp - footerDp else widthDp
+    val lanes = if (tablet) {
+        val usable = crossDp - 2 * MARGIN_DP + GAP_DP
+        (usable.toFloat() / (CELL_DP + GAP_DP)).roundToInt().coerceIn(TileGrid.COLUMNS, Long.SIZE_BITS)
+    } else TileGrid.COLUMNS
+    val layoutKey = if (horizontal) "layoutLandscape" else "layout"
+    val otherKey = if (horizontal) "layout" else "layoutLandscape"
+    val offsetKey = if (horizontal) "boardOffsetLandscape" else "boardOffset"
+
+    fun metrics(width: Int, height: Int, density: Float): GridMetrics {
+        if (!tablet) return GridMetrics(width)
+        val cross = if (horizontal) height - (footerDp * density).roundToInt() else width
+        return GridMetrics(cross, lanes, (MARGIN_DP * density).roundToInt(), (GAP_DP * density).roundToInt())
+    }
+}
+
+/** Update shared pins and group contents, keeping the other orientation's
+ * sizes, visual order and gaps. New pins have no coordinates on that board. */
+internal fun List<Tile>.withPlacements(saved: List<Tile>): List<Tile> {
+    val current = associateByTo(linkedMapOf()) { it.id }
+    val placed = saved.mapNotNull { old ->
+        current.remove(old.id)?.copy(size = old.size, x = old.x, y = old.y)
+    }
+    return placed + current.values.map { it.copy(x = -1, y = -1) }
+}
+
+/** Shared by board rendering, widget suggestions and initial widget binding. */
+internal class GridMetrics(cross: Int, lanes: Int = TileGrid.COLUMNS,
+                           val margin: Int = (cross * (10f / 390f)).roundToInt(),
+                           val gap: Int = (cross * (7f / 390f)).roundToInt()) {
+    val step = maxOf(gap + 1f, (cross - 2 * margin + gap) / lanes.toFloat())
 
     fun extent(start: Int, cells: Int): Int =
         ((start + cells) * step).roundToInt() - (start * step).roundToInt() - gap

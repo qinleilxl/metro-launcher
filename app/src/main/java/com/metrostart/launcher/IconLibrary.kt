@@ -14,6 +14,7 @@ internal data class Glyph(
 }
 
 internal object IconLibrary {
+    const val FOREGROUND = "adaptive-foreground"
     const val ORIGINAL = "original"
     const val AUTO_PREF = "icons.auto"
     fun preference(instance: String) = "icons.app.$instance"
@@ -28,10 +29,10 @@ internal object IconLibrary {
     fun find(key: String?) = byKey[key]
     // A manual assignment can outlive the resource it referenced.
     fun currentChoice(key: String?): String? =
-        if (key == ORIGINAL) ORIGINAL else find(key)?.key
+        if (key == ORIGINAL || key == FOREGROUND || ArtworkKey.icon(key)) key else find(key)?.key
 
     fun resolve(pkg: String, choice: String?, automatic: Boolean): Glyph? {
-        if (choice == ORIGINAL) return null
+        if (choice == ORIGINAL || choice == FOREGROUND || ArtworkKey.icon(choice)) return null
         return find(choice) ?: if (automatic) byPackage[pkg] else null
     }
 }

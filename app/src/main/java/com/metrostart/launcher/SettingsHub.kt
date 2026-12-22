@@ -80,7 +80,7 @@ private fun HomeActivity.settingsDestinations(more:Boolean):List<Destination> = 
     item("个性化","动画","应用启动、页面切换与动态磁贴",R.drawable.g_swipe){motionSettings()}
     item("个性化","颜色与壁纸","深浅模式、自定义主题色、磁贴透景和透明度",R.drawable.g_theme){appearanceSettings()}
     item("个性化","应用列表","排列、分组、搜索和快捷操作",R.drawable.g_apps){drawerSettings()}
-    item("个性化","Metro 图标库","自动匹配或为应用单独选图标",R.drawable.g_photo){iconLibrary()}
+    item("个性化","Metro 图标库","自动匹配、自定义图片或分层图标",R.drawable.g_photo){iconLibrary()}
     item("开始屏幕","固定与整理","批量固定、文件夹、聚合与小组件",R.drawable.g_pin){organizeSettings()}
     item("开始屏幕","默认桌面",homeCaption(),R.drawable.g_home,"homeStatus"){defaultHome()}
     item("开始屏幕",if(compatibleOS)"手势导航" else "手势兼容模式",gestureStatus(),R.drawable.g_swipe,"gestureStatus"){openNavigation()}
@@ -89,6 +89,7 @@ private fun HomeActivity.settingsDestinations(more:Boolean):List<Destination> = 
     item("帮助与管理","使用指南","桌面手势、应用分身与常见问题",R.drawable.g_help){instructions()}
     item("帮助与管理","恢复初始布局","保留应用和个性化设置",R.drawable.g_reset){resetPrompt()}
     if(more){
+        item("个性化","隐藏状态栏","颜色与壁纸 · 仅在 Metro 桌面内生效",R.drawable.g_theme){appearanceSettings()}
         item("磁贴","人脉头像","照片、名字首字、布局、收藏和通讯录",R.drawable.g_people){customizeApp("people")}
         item("磁贴","照片轮播","相册和图片来源",R.drawable.g_photo){album.options()}
         item("磁贴","日历日程","读取本机日历",R.drawable.g_calendar){deviceData.manageCalendar()}
@@ -110,6 +111,7 @@ private fun HomeActivity.settingsDestinations(more:Boolean):List<Destination> = 
         item("动效","减少动态效果","禁用旋转、改用淡变、系统动画速度",R.drawable.g_swipe){motionSettings()}
         item("动效","编辑时轻微摆动","天气动画、音乐封面动画",R.drawable.g_edit){motionSettings()}
         item("个性化","磁贴背景","全局默认、原色、透明、标签名称",R.drawable.g_theme){tileCenter(2)}
+        item("个性化","磁贴背景图片","单块磁贴的图片、透明度、遮罩、饱和度与模糊",R.drawable.g_photo){tileCenter(1)}
         item("个性化","设置布局","按类别或简单列表显示",R.drawable.g_settings){settingsLayout()}
     }
 }

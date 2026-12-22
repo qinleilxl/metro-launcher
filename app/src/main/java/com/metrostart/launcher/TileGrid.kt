@@ -22,48 +22,55 @@ data class Tile(val id: String, val size: String = "m", val x: Int = -1, val y: 
     fun overlaps(o: Tile) = x < o.x + o.cols && o.x < x + cols && y < o.end && o.y < end
 }
 
-/** All edits are calculated from a committed immutable snapshot, including hover previews. */
-internal object TileGrid {
-    const val FACE_COUNT = 6
-    const val COLUMNS = 6
-    const val MAX_ROWS = 6
-    fun sizeCode(cols: Int, rows: Int) = when {
-        cols == 1 && rows == 1 -> "s"
-        cols == 2 && rows == 2 -> "m"
-        cols == 4 && rows == 2 -> "w"
-        else -> "${cols}x$rows"
+/** Vertical boards fill one row at a time, horizontal boards one column at a time.
+ * Only the traversal changes. Tile coordinates and spans always use physical X/Y. */
+internal open class BoardGrid(val lanes: Int = TileGrid.COLUMNS, val horizontal: Boolean = false) {
+    init {
+        require(lanes in TileGrid.COLUMNS..Long.SIZE_BITS)
     }
+
+    private val Tile.lane get() = if (horizontal) y else x
+    private val Tile.span get() = if (horizontal) rows else cols
+    private val Tile.start get() = if (horizontal) x else y
+    private val Tile.length get() = if (horizontal) cols else rows
+    private fun Tile.at(lane: Int, start: Int) =
+        if (horizontal) copy(x = start, y = lane) else copy(x = lane, y = start)
+
+    fun clamp(t: Tile) = t.at(t.lane.coerceIn(0, lanes - t.span), t.start.coerceAtLeast(0))
 
     fun resize(t: Tile, cols: Int, rows: Int, anchor: Boolean = true): Tile {
-        val w = cols.coerceIn(1, if (anchor) COLUMNS - t.x else COLUMNS)
-        val h = rows.coerceIn(1, MAX_ROWS)
-        return t.copy(size = sizeCode(w, h), x = t.x.coerceAtMost(COLUMNS - w))
+        val available = lanes - t.lane.coerceIn(0, lanes - 1)
+        val maxCols = if (anchor && !horizontal) minOf(available, TileGrid.COLUMNS) else TileGrid.COLUMNS
+        val maxRows = if (anchor && horizontal) minOf(available, TileGrid.MAX_ROWS) else TileGrid.MAX_ROWS
+        val resized = t.copy(size = TileGrid.sizeCode(cols.coerceIn(1, maxCols), rows.coerceIn(1, maxRows)))
+        // An unplaced tile still requests the first vacancy, even after a size change.
+        return if (t.x == -1 && t.y == -1) resized else clamp(resized)
     }
-    private val order = compareBy<Tile>({ it.y }, { it.x })
+    private val order = compareBy<Tile>({ it.start }, { it.lane })
 
-    private class Cells {
-        private val masks = HashMap<Int, Int>()
+    private inner class Cells {
+        private val masks = HashMap<Int, Long>()
 
-        fun fits(t: Tile, x: Int, y: Int): Boolean {
-            val mask = ((1 shl t.cols) - 1) shl x
-            for (index in y until y + t.rows) {
-                if (((masks[index] ?: 0) and mask) != 0) return false
+        fun fits(t: Tile, lane: Int, start: Int): Boolean {
+            val mask = ((1L shl t.span) - 1) shl lane
+            for (index in start until start + t.length) {
+                if (((masks[index] ?: 0L) and mask) != 0L) return false
             }
             return true
         }
 
         fun occupy(t: Tile) {
-            val mask = ((1 shl t.cols) - 1) shl t.x
-            for (index in t.y until t.end) masks[index] = (masks[index] ?: 0) or mask
+            val mask = ((1L shl t.span) - 1) shl t.lane
+            for (index in t.start until t.start + t.length) masks[index] = (masks[index] ?: 0L) or mask
         }
 
         fun vacancy(t: Tile): Tile {
-            var y = 0
+            var start = 0
             while (true) {
-                for (x in 0..COLUMNS - t.cols) {
-                    if (fits(t, x, y)) return t.copy(x = x, y = y)
+                for (lane in 0..lanes - t.span) {
+                    if (fits(t, lane, start)) return t.at(lane, start)
                 }
-                y++
+                start++
             }
         }
     }
@@ -75,9 +82,9 @@ internal object TileGrid {
         val cells = Cells()
         for (source in input) {
             if (source.id.isBlank() || !seen.add(source.id)) continue
-            val code = sizeCode(source.cols, source.rows)
+            val code = TileGrid.sizeCode(source.cols, source.rows)
             val t = if (source.size == code) source else source.copy(size = code)
-            if (!compact && t.x in 0..COLUMNS - t.cols && t.y in 0..10000 && cells.fits(t, t.x, t.y)) {
+            if (!compact && t.lane in 0..lanes - t.span && t.start in 0..10000 && cells.fits(t, t.lane, t.start)) {
                 cells.occupy(t)
                 result.add(t)
             } else {
@@ -91,6 +98,46 @@ internal object TileGrid {
             result.add(spot)
         }
         return result.sortedWith(order)
+    }
+
+    fun split(input: List<Tile>, group: Tile): List<Tile> {
+        if (group !in input || group.members.isEmpty()) return input
+        val others = input.filterNot { it == group }
+        val restore = group.members.filter { key -> key.isNotBlank() && others.none { it.includes(key) } }
+        return normalize(others + restore.mapIndexed { i, key ->
+            if (i == 0) Tile(key, group.size, group.x, group.y) else Tile(key)
+        })
+    }
+
+    fun place(input: List<Tile>, change: Tile): List<Tile> {
+        val target = clamp(change)
+        val cells = Cells()
+        val result = ArrayList<Tile>()
+        result.add(target)
+        cells.occupy(target)
+        // Push only overlapping neighbours along the scrolling axis. Preserve every other gap.
+        for (t in input.sortedWith(order)) {
+            if (t.id == target.id) continue
+            var start = t.start
+            while (!cells.fits(t, t.lane, start)) start++
+            val final = if (start == t.start) t else t.at(t.lane, start)
+            cells.occupy(final)
+            result.add(final)
+        }
+        return result.sortedWith(order)
+    }
+}
+
+/** Default phone layout and operations independent of board dimensions. */
+internal object TileGrid : BoardGrid() {
+    const val FACE_COUNT = 6
+    const val COLUMNS = 6
+    const val MAX_ROWS = 6
+    fun sizeCode(cols: Int, rows: Int) = when {
+        cols == 1 && rows == 1 -> "s"
+        cols == 2 && rows == 2 -> "m"
+        cols == 4 && rows == 2 -> "w"
+        else -> "${cols}x$rows"
     }
 
     fun group(id: String, title: String, items: List<String>, original: Tile? = null, legacy: Boolean = false): Tile? {
@@ -153,32 +200,5 @@ internal object TileGrid {
         val folder = if (dest.folder) dest.copy(members = dest.members + source.id)
             else group(newId, "文件夹", listOf(dest.id, source.id), dest) ?: return input
         return input.filterNot { it == source }.map { if (it == dest) folder else it }
-    }
-
-    fun split(input: List<Tile>, group: Tile): List<Tile> {
-        if (group !in input || group.members.isEmpty()) return input
-        val others = input.filterNot { it == group }
-        val restore = group.members.filter { key -> key.isNotBlank() && others.none { it.includes(key) } }
-        return normalize(others + restore.mapIndexed { i, key ->
-            if (i == 0) Tile(key, group.size, group.x, group.y) else Tile(key)
-        })
-    }
-
-    fun place(input: List<Tile>, change: Tile): List<Tile> {
-        val target = change.copy(x = change.x.coerceIn(0, COLUMNS - change.cols), y = change.y.coerceAtLeast(0))
-        val cells = Cells()
-        val result = ArrayList<Tile>()
-        result.add(target)
-        cells.occupy(target)
-        // Only overlapping neighbours move, and only downwards. Preserve every other gap.
-        for (t in input.sortedWith(order)) {
-            if (t.id == target.id) continue
-            var y = t.y
-            while (!cells.fits(t, t.x, y)) y++
-            val final = if (y == t.y) t else t.copy(y = y)
-            cells.occupy(final)
-            result.add(final)
-        }
-        return result.sortedWith(order)
     }
 }

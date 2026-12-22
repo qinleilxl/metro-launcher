@@ -24,7 +24,7 @@ internal class TileRules(private val key: (String) -> String) {
     /** Reconcile a saved layout, a history snapshot, or a new grouping in one pass.
      * The edited group wins, then existing groups in visual order, then loose tiles.
      * Only the vacated positions disappear. Unrelated tiles are not compacted. */
-    fun unique(input: List<Tile>, edited: String? = null): List<Tile> {
+    fun unique(input: List<Tile>, edited: String? = null, grid: BoardGrid = TileGrid): List<Tile> {
         val used = HashSet<String>()
         val kept = arrayOfNulls<Tile>(input.size)
         val tools = linkedSetOf<String>()
@@ -46,6 +46,6 @@ internal class TileRules(private val key: (String) -> String) {
         }
         val result = kept.filterNotNull().toMutableList()
         for (tool in tools) if (used.add(key(tool))) result.add(Tile(tool))
-        return if (result == input) input else TileGrid.normalize(result)
+        return if (result == input) input else grid.normalize(result)
     }
 }

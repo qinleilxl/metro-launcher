@@ -78,6 +78,7 @@ internal class DrawerActions(private val home:HomeActivity, private val options:
         }
         add("选择",select)
         add("自定义"){home.customizeApp(e.id)}
+        add("更换图标"){home.iconLibrary(e)}
         if(options.grouping==2)add("移至类别"){options.moveTo(e)}
         if(!e.secondary){
             if(home.widgets.hasWidgets(e.pkg))add("小组件"){home.chooseWidgetsFor(e.pkg)}

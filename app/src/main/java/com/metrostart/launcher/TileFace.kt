@@ -56,7 +56,9 @@ internal class TileFace(
     private val visible = Rect()
     private val messagePaint by lazy { TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
     private var bodyLayout: Pair<NoticePreview, StaticLayout>? = null
-    private val icon: Drawable? = home.catalog.styledIcon(key, style)?.apply {
+    private var backdrop: Bitmap? = null
+    private val imagePaint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
+    private val icon: Drawable? = if (!style.showIcon) null else home.catalog.styledIcon(key, style)?.apply {
         if (style.darkIcon) mutate().colorFilter = darkIconFilter
     }
     private val mediaOwner = PlaybackRouting.owner(key, pkg, key in builtinMap)
@@ -129,6 +131,16 @@ internal class TileFace(
     private fun time()=android.text.format.DateFormat.getTimeFormat(home).format(Date())
     private var frame=0
     init { contentDescription=label;cameraDistance=resources.displayMetrics.density*1400f }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val picture = style.picture ?: return
+        home.artwork.render(picture, w, h) { bitmap ->
+            if (width == w && height == h) {
+                backdrop = bitmap
+                invalidate()
+            }
+        }
+    }
     private fun preview(): NoticePreview? {
         if (previewPkg == null || player != null || home.board.editing) return null
         return LiveFeed.preview(previewPkg)
@@ -165,7 +177,7 @@ internal class TileFace(
     fun advancePreview(animate: Boolean): Boolean {
         if (animate && SystemClock.uptimeMillis() - lastAmbientFrame > 800L &&
             ((key == "weather" && home.weather.reading != null && prefs.getBoolean("weatherMotion",true)) ||
-                (player?.let { it.playing && it.track.art != null } == true && prefs.getBoolean("musicMotion",true))) &&
+                (style.picture == null && player?.let { it.playing && it.track.art != null } == true && prefs.getBoolean("musicMotion",true))) &&
             moving()) invalidate()
         if (preview() == null) {
             if (cycle.showing || slideStarted != 0L) invalidate()
@@ -192,6 +204,7 @@ internal class TileFace(
     }
 
     fun pulse() {
+        if (style.picture != null) return
         if (!moving() || width <= 0) return
         if (key == "people" && style.peopleMotion && (!small || home.deviceData.avatars.size > 1)) {
             val duration = if (style.liveStyle == "flip") home.liveMotionDuration(PeopleGrid.FLIP_MS) else liveDuration()
@@ -234,7 +247,7 @@ internal class TileFace(
     private fun Canvas.txt(value:String,x:Float,baseline:Float,size:Float,max:Float=W-16f,thin:Boolean=false,right:Boolean=false,shade:Boolean=false,color:Int=Color.WHITE){
         paint.shader=null;paint.color=color;paint.textSize=size;paint.typeface=if(thin)light else Typeface.DEFAULT
         paint.textAlign=if(right)Paint.Align.RIGHT else Paint.Align.LEFT
-        if(shade||home.board.cutout!=null && (key!="people" || style.peopleShade))paint.setShadowLayer(2.8f,0f,1f,0x88000000.toInt()) else paint.clearShadowLayer()
+        if(shade||backdrop!=null||home.board.cutout!=null && (key!="people" || style.peopleShade))paint.setShadowLayer(2.8f,0f,1f,0x88000000.toInt()) else paint.clearShadowLayer()
         val s=TextUtils.ellipsize(value,paint,max,TextUtils.TruncateAt.END).toString()
         drawText(s,x,baseline,paint);paint.clearShadowLayer()
     }
@@ -314,14 +327,14 @@ internal class TileFace(
         var size=if(small)28f else 47f
         if(key !in builtinMap||store!=null)size=if(small)37f else 59f
         if(!small)size*=minOf(1.65f,minOf(W,H)/119f)
-        val cornerBadge = small || style.fill || style.scale != 100 || style.dx != 0 || style.dy != 0
+        val cornerBadge = !style.showIcon || small || style.fill || style.scale != 100 || style.dx != 0 || style.dy != 0
         if(count>9&&!cornerBadge)size=39f
         val off=if(!cornerBadge&&count>0) (n.length*8f+6f) else 0f
         size = if (style.fill) minOf(W,H) else size * style.scale / 100f
         val left = (W-size)/2 - off + W*style.dx/100f
         val top = (H-size)/2 - (if (small || style.fill || !style.showLabel) 0f else 4f) + H*style.dy/100f
         tileIcon(left,top,size)
-        if(icon==null)txt(label.take(1).uppercase(),left+size/6,top+size*.75f,size*.88f,
+        if(style.showIcon && icon==null)txt(label.take(1).uppercase(),left+size/6,top+size*.75f,size*.88f,
             color=if(style.darkIcon) Color.BLACK else Color.WHITE)
         if(count>0)if(cornerBadge){
             paint.color=0xff161616.toInt();drawCircle(W-11f,11f,10.5f,paint)
@@ -344,11 +357,11 @@ internal class TileFace(
         val title=session.track.title
         val artist=session.track.artist
         val art=session.track.art
-        if(art!=null){
+        if(art!=null && backdrop==null){
             cover(art,session.playing)
             drawColor(0x85000000.toInt())
             fade()
-        }else if(home.board.cutout!=null)drawColor(0x44000000)
+        }else if(home.board.cutout!=null && backdrop==null)drawColor(0x44000000)
         val start=if(row.strip)row.left else W
         if(title!=null&&start>=90){
             val room=start-16f-if(hasBadge&&!row.strip)16f else 0f
@@ -394,6 +407,10 @@ internal class TileFace(
 
     override fun onDraw(c:Canvas){
         c.drawColor(home.faceColor(key,style))
+        backdrop?.let { image ->
+            visible.set(0,0,width,height)
+            c.drawBitmap(image,null,visible,imagePaint)
+        }
         c.save()
         c.scale(width/W,height/H)
         val badge=if(!previewOnly && (key=="phone"||pkg!=null))LiveFeed.badge(pkg.orEmpty(),key=="phone")else Badge.empty
@@ -434,7 +451,7 @@ internal class TileFace(
         val bottom = footer - iconSize / 2 - 4f
         val title = notice.title.takeUnless { it == label }.orEmpty()
         val top = if (title.isEmpty()) inset else if (roomy) 45f else 33f
-        val wallpaper = home.board.cutout != null
+        val wallpaper = home.board.cutout != null || backdrop != null
         if (wallpaper) c.drawColor(0x54000000)
         if (title.isNotEmpty()) c.txt(title, inset, top - 9f, if (roomy) 23f else if (wide) 20f else 18f, textWidth.toFloat())
         val text = messagePaint.apply {
@@ -468,7 +485,7 @@ internal class TileFace(
             val data = service.reading
             if (data != null) {
                 val weatherMotion = prefs.getBoolean("weatherMotion",true) && moving() && !service.stale(data)
-                weatherFace.draw(c, data, service.stale(data), home.board.cutout != null, weatherMotion)
+                weatherFace.draw(c, data, service.stale(data), home.board.cutout != null || backdrop != null, weatherMotion)
                 if (weatherMotion && weatherFace.animated) ambientFrame(90)
             } else {
                 c.symbol()
@@ -494,6 +511,7 @@ internal class TileFace(
             }
         }
         when{
+            style.picture!=null && (key=="photo" || key=="people") -> regular()
             key=="photo" -> {
                 val image = photo()
                 if (image == null) {
@@ -557,7 +575,7 @@ internal class TileFace(
                 }
             }
             song!=null -> {
-                session.track.art?.let{c.cover(it,session.playing);c.fade()}
+                if(backdrop==null)session.track.art?.let{c.cover(it,session.playing);c.fade()}
                 c.symbol()
                 caption=(if(session.playing)"播放中 · " else "已暂停 · ")+song
             }

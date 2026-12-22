@@ -10,7 +10,7 @@ import android.util.SizeF
 /** Bind and configure with the same usable dimensions as the eventual host view. */
 internal class WidgetLayout(private val home: HomeActivity, info: AppWidgetProviderInfo) {
     private val display = home.resources.displayMetrics
-    private val grid = GridMetrics(home.board.width.takeIf { it > 0 } ?: display.widthPixels)
+    private val grid = home.board.metrics()
     private val padding = AppWidgetHostView.getDefaultPaddingForWidget(home, info.provider, null)
     private val padX = padding.left + padding.right
     private val padY = padding.top + padding.bottom
@@ -21,7 +21,7 @@ internal class WidgetLayout(private val home: HomeActivity, info: AppWidgetProvi
 
     fun initial(id: Int): Bundle {
         val tile = Tile("widget:$id", size)
-        val spot = TileGrid.normalize(home.board.tiles + tile).first { it.id == tile.id }
+        val spot = home.board.placement.normalize(home.board.tiles + tile).first { it.id == tile.id }
         return options(grid.extent(spot.x, spot.cols), grid.extent(spot.y, spot.rows))
     }
 

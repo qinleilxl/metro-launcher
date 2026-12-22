@@ -2,6 +2,7 @@ package com.metrostart.launcher
 
 import android.app.AlertDialog
 import android.graphics.Color
+import android.net.Uri
 import android.text.*
 import android.view.*
 import android.view.inputmethod.EditorInfo
@@ -41,7 +42,11 @@ private fun TextView.oneLine() {
     ellipsize = TextUtils.TruncateAt.END
 }
 
-internal class IconGallery(private val home: HomeActivity, private val target: AppEntry?, private val onChoose: ((String?) -> Unit)? = null) : LinearLayout(home) {
+internal class IconGallery(
+    private val home: HomeActivity, private val target: AppEntry?,
+    private val selected: String? = target?.let { home.catalog.iconChoice(it) },
+    private val onChoose: ((String?) -> Unit)? = null
+) : LinearLayout(home) {
     private val catalog = home.catalog
     private val search = home.searchField("搜索图标或应用")
     private val categoryStrip = HorizontalScrollView(home)
@@ -50,7 +55,6 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
     private val info = home.label("", 14, home.palette.muted)
     private var category: String? = null
     private var rows = IconLibrary.all
-    private val selected = target?.let { catalog.iconChoice(it) }
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
         override fun getItem(position: Int) = rows[position]
@@ -126,17 +130,40 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
                 addView(ImageView(home).apply {
                     setBackgroundColor(home.accent)
                     pad(5, 5)
-                    setImageDrawable(catalog.icon(target, true))
+                    setImageDrawable(catalog.appIcon(target, true, selected))
                 }, home.dp(42), home.dp(42))
                 weight(home.label(target.title, 17).apply { oneLine(); pad(9, 0) })
                 for ((value, caption) in listOf(null to "自动", IconLibrary.ORIGINAL to "原图标")) {
                     addView(home.label(caption, 15, if (selected == value) home.accentInk else home.palette.foreground).apply {
                         gravity = Gravity.CENTER
+                        oneLine()
+                        setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                         contentDescription = caption + if (selected == value) "，已选择" else ""
                         press { save(target, value) }
                     }, home.dp(if (value == null) 50 else 63), home.dp(47))
                 }
             }, FILL, home.dp(57))
+            addView(home.row().apply {
+                fun option(title: String, active: Boolean, action: () -> Unit) {
+                    weight(home.label(title, 17, if (active) home.accentText else home.accentInk).apply {
+                        gravity = Gravity.CENTER
+                        oneLine()
+                        setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        setBackgroundColor(if (active) home.accent else home.palette.panel)
+                        isSelected = active
+                        press(action)
+                    }, home.dp(48))
+                }
+                option("自定义图片", ArtworkKey.icon(selected)) { home.pickArtwork(PICK_ICON) }
+                addView(Space(home), home.dp(6), 1)
+                option("分层图标", selected == IconLibrary.FOREGROUND) { previewForeground(target) }
+                setPadding(0, 0, 0, home.dp(8))
+            }, FILL, AUTO)
+        } else {
+            addView(home.label("选择应用，设置自定义图片或分层图标  ›", 16, home.accentInk).apply {
+                minimumHeight = home.dp(48)
+                press { pickApp(null) }
+            }, FILL, AUTO)
         }
         val clear = home.symbol(R.drawable.g_close, "清空搜索").apply {
             pad(11, 11); visibility = INVISIBLE
@@ -228,6 +255,38 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
         grid.setSelection(0)
     }
 
+    fun importIcon(uri: Uri) {
+        val app = target ?: return
+        home.editArtwork(this, uri) { save(app, it.file) }
+    }
+
+    private fun previewForeground(app: AppEntry) {
+        val layer = catalog.foreground(app)
+        if (layer == null) {
+            AlertDialog.Builder(home).setTitle("分层图标")
+                .setMessage("这个应用没有可单独显示的前景层。可选择自定义图片或 Metro 图标，当前图标保持不变。")
+                .setPositiveButton("知道了", null).show()
+            return
+        }
+        val preview = home.row().apply {
+            pad(18, 12)
+            for ((label, icon) in listOf("原图标" to catalog.originalIcon(app, true), "仅前景" to layer)) {
+                weight(home.column().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(ImageView(home).apply {
+                        setBackgroundColor(home.accent)
+                        pad(14, 14)
+                        setImageDrawable(icon)
+                    }, home.dp(92), home.dp(92))
+                    addView(home.label(label, 16).apply { gravity = Gravity.CENTER; pad(0, 8) })
+                })
+            }
+        }
+        AlertDialog.Builder(home).setTitle("分层图标").setView(preview)
+            .setPositiveButton("使用前景") { _, _ -> save(app, IconLibrary.FOREGROUND) }
+            .setNegativeButton("取消", null).show()
+    }
+
     private fun save(app: AppEntry, value: String?) {
         if (onChoose != null) {
             onChoose.invoke(value)
@@ -236,7 +295,7 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
         }
         catalog.chooseIcon(app, value)
         home.refreshCatalogFaces()
-        if (target != null) home.closePage()
+        if (target != null) home.closePage() else home.artwork.prune()
         home.toast(app.title + when (value) {
             null -> " 已恢复默认设置"
             IconLibrary.ORIGINAL -> " 已使用原图标"
@@ -244,7 +303,7 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
         })
     }
 
-    private fun pickApp(glyph: Glyph) {
+    private fun pickApp(glyph: Glyph?) {
         home.hideKeyboard()
         search.clearFocus()
         val layout = home.column().apply {
@@ -272,11 +331,11 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
                 return line
             }
         }
-        layout.addView(home.row().apply {
+        if (glyph != null) layout.addView(home.row().apply {
             addView(home.symbol(glyphResource(glyph.key), onAccent = true).apply { setBackgroundColor(home.accent); pad(6, 6) },
                 home.dp(44), home.dp(44))
             weight(home.label("将「${glyph.name}」用于", 18).apply { pad(10, 0) })
-        }, FILL, home.dp(56))
+        }, FILL, home.dp(56)) else layout.addView(home.label("选择应用", 21), FILL, home.dp(48))
         layout.addView(filter.apply { setBackgroundColor(home.palette.field) }, FILL, home.dp(44))
         layout.addView(home.label("没有匹配的应用", 16, home.palette.muted).apply { list.emptyView = this; pad(0, 16) })
         layout.addView(list, FILL, home.dp(350))
@@ -290,7 +349,7 @@ internal class IconGallery(private val home: HomeActivity, private val target: A
         val dialog = AlertDialog.Builder(home).setView(layout).setNegativeButton("取消", null).create()
         list.setOnItemClickListener { _, _, i, _ ->
             dialog.dismiss()
-            save(entries[i], glyph.key)
+            if (glyph == null) home.iconLibrary(entries[i]) else save(entries[i], glyph.key)
         }
         dialog.show()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
