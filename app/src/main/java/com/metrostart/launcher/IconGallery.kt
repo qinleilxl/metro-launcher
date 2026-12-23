@@ -48,11 +48,13 @@ internal class IconGallery(
     private val onChoose: ((String?) -> Unit)? = null
 ) : LinearLayout(home) {
     private val catalog = home.catalog
-    private val search = home.searchField("搜索图标或应用")
+    private val search = home.searchField(tr("搜索图标或应用"))
     private val categoryStrip = HorizontalScrollView(home)
     private val tabs = home.row()
     private val grid = GridView(home)
     private val info = home.label("", 14, home.palette.muted)
+    private val packs = catalog.iconPacks
+    private var automatic: Switch? = null
     private var category: String? = null
     private var rows = IconLibrary.all
     private val adapter = object : BaseAdapter() {
@@ -92,7 +94,7 @@ internal class IconGallery(
             mark.setImageResource(glyphResource(glyph.key))
             name.text = glyph.name
             check.visibility = if (selected == glyph.key) VISIBLE else GONE
-            contentDescription = glyph.name + if (selected == glyph.key) "，已选择" else ""
+            contentDescription = glyph.name + if (selected == glyph.key) tr("，已选择") else ""
         }
     }
 
@@ -101,18 +103,19 @@ internal class IconGallery(
         setBackgroundColor(home.palette.background)
         pad(13, 0)
         addView(home.row().apply {
-            addView(home.symbol(R.drawable.g_back, "返回").apply {
+            addView(home.symbol(R.drawable.g_back, tr("返回")).apply {
                 pad(8, 8)
                 press { leave() }
             }, home.dp(43), home.dp(48))
-            weight(home.label(if (target == null) "图标库" else "更换图标", 31).apply {
+            weight(home.label(if (target == null) tr("图标库") else tr("更换图标"), 31).apply {
                 pad(6, 0)
                 oneLine()
                 setAutoSizeTextTypeUniformWithConfiguration(21, 31, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             })
             if (target == null) {
                 addView(Switch(home).apply {
-                    text = "自动匹配"
+                    automatic = this
+                    text = tr("自动匹配")
                     setTextColor(home.palette.foreground)
                     textSize = 15f
                     switchPadding = home.dp(6)
@@ -120,7 +123,7 @@ internal class IconGallery(
                     setOnCheckedChangeListener { _, on ->
                         catalog.automaticIcons = on
                         home.refreshCatalogFaces()
-                        home.toast(if (on) "已开启自动匹配" else "已关闭自动匹配，保留手动选择")
+                        home.toast(if (on) tr("已开启自动匹配") else tr("已关闭自动匹配，保留手动选择"))
                     }
                 }, AUTO, home.dp(50))
             }
@@ -133,12 +136,12 @@ internal class IconGallery(
                     setImageDrawable(catalog.appIcon(target, true, selected))
                 }, home.dp(42), home.dp(42))
                 weight(home.label(target.title, 17).apply { oneLine(); pad(9, 0) })
-                for ((value, caption) in listOf(null to "自动", IconLibrary.ORIGINAL to "原图标")) {
+                for ((value, caption) in listOf(null to tr("自动"), IconLibrary.ORIGINAL to tr("原图标"))) {
                     addView(home.label(caption, 15, if (selected == value) home.accentInk else home.palette.foreground).apply {
                         gravity = Gravity.CENTER
                         oneLine()
                         setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                        contentDescription = caption + if (selected == value) "，已选择" else ""
+                        contentDescription = caption + if (selected == value) tr("，已选择") else ""
                         press { save(target, value) }
                     }, home.dp(if (value == null) 50 else 63), home.dp(47))
                 }
@@ -154,18 +157,40 @@ internal class IconGallery(
                         press(action)
                     }, home.dp(48))
                 }
-                option("自定义图片", ArtworkKey.icon(selected)) { home.pickArtwork(PICK_ICON) }
+                option(tr("自定义图片"), ArtworkKey.icon(selected)) { home.pickArtwork(PICK_ICON) }
                 addView(Space(home), home.dp(6), 1)
-                option("分层图标", selected == IconLibrary.FOREGROUND) { previewForeground(target) }
+                option(tr("分层图标"), selected == IconLibrary.FOREGROUND) { previewForeground(target) }
+                addView(Space(home), home.dp(6), 1)
+                option(tr("图标包"), PackIcon.read(selected) != null) {
+                    home.hideKeyboard()
+                    IconPackPicker(home, target, selected).show { value -> save(target, value) }
+                }
                 setPadding(0, 0, 0, home.dp(8))
             }, FILL, AUTO)
         } else {
-            addView(home.label("选择应用，设置自定义图片或分层图标  ›", 16, home.accentInk).apply {
+            val status = home.label("", 16, home.accentInk).apply { oneLine() }
+            fun showActive() {
+                status.text = packs.active?.source?.label ?: tr("Metro 图标库")
+            }
+            showActive()
+            addView(home.row().apply {
+                addView(home.label(tr("图标包"), 18).apply { setPadding(0, 0, home.dp(14), 0) })
+                weight(status.apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
+                addView(home.symbol(R.drawable.g_chev).apply { pad(6, 6) }, home.dp(29), home.dp(29))
+                press {
+                    home.hideKeyboard()
+                    IconPackPicker(home, null, null).show {
+                        if (packs.active != null) automatic?.isChecked = true
+                        showActive()
+                    }
+                }
+            }, FILL, home.dp(48))
+            addView(home.label(tr("选择应用，设置自定义图片或分层图标  ›"), 16, home.accentInk).apply {
                 minimumHeight = home.dp(48)
                 press { pickApp(null) }
             }, FILL, AUTO)
         }
-        val clear = home.symbol(R.drawable.g_close, "清空搜索").apply {
+        val clear = home.symbol(R.drawable.g_close, tr("清空搜索")).apply {
             pad(11, 11); visibility = INVISIBLE
             press { search.setText("") }
         }
@@ -181,13 +206,13 @@ internal class IconGallery(
             addView(tabs, FrameLayout.LayoutParams(AUTO, FILL))
         }
         addView(categoryStrip, FILL, home.dp(49))
-        for (title in listOf("全部") + IconLibrary.categories) {
+        for (title in listOf(tr("全部")) + IconLibrary.categories) {
             val tab = home.label(title, 20).apply {
                 val left = if (tabs.childCount == 0) 0 else home.dp(11)
                 setPadding(left, 0, home.dp(11), 0)
                 minimumWidth = home.dp(48)
                 press {
-                    category = title.takeUnless { it == "全部" }
+                    category = title.takeUnless { it == tr("全部") }
                     home.hideKeyboard()
                     search.clearFocus()
                     if (search.text.isEmpty()) refresh() else search.setText("")
@@ -245,12 +270,12 @@ internal class IconGallery(
         }
         for (i in 0 until tabs.childCount) {
             val tab = tabs.getChildAt(i) as TextView
-            val active = tab.text == (category ?: "全部")
+            val active = tab.text == (category ?: tr("全部"))
             tab.isSelected = active
             tab.setTextColor(if (active) home.accentInk else home.palette.muted)
         }
-        info.text = if (rows.isEmpty()) "没有找到图标，试试应用名称或英文名" else
-            "${rows.size} 个图标  ·  " + if (target == null) "点选图标后指定应用" else "点选即可更换"
+        info.text = if (rows.isEmpty()) tr("没有找到图标，试试应用名称或英文名") else
+            tr("{0} 个图标  ·  ", rows.size) + if (target == null) tr("点选图标后指定应用") else tr("点选即可更换")
         adapter.notifyDataSetChanged()
         grid.setSelection(0)
     }
@@ -263,14 +288,14 @@ internal class IconGallery(
     private fun previewForeground(app: AppEntry) {
         val layer = catalog.foreground(app)
         if (layer == null) {
-            AlertDialog.Builder(home).setTitle("分层图标")
-                .setMessage("这个应用没有可单独显示的前景层。可选择自定义图片或 Metro 图标，当前图标保持不变。")
-                .setPositiveButton("知道了", null).show()
+            AlertDialog.Builder(home).setTitle(tr("分层图标"))
+                .setMessage(tr("这个应用没有可单独显示的前景层。可选择自定义图片或 Metro 图标，当前图标保持不变。"))
+                .setPositiveButton(tr("知道了"), null).show()
             return
         }
         val preview = home.row().apply {
             pad(18, 12)
-            for ((label, icon) in listOf("原图标" to catalog.originalIcon(app, true), "仅前景" to layer)) {
+            for ((label, icon) in listOf(tr("原图标") to catalog.originalIcon(app, true), tr("仅前景") to layer)) {
                 weight(home.column().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     addView(ImageView(home).apply {
@@ -282,9 +307,9 @@ internal class IconGallery(
                 })
             }
         }
-        AlertDialog.Builder(home).setTitle("分层图标").setView(preview)
-            .setPositiveButton("使用前景") { _, _ -> save(app, IconLibrary.FOREGROUND) }
-            .setNegativeButton("取消", null).show()
+        AlertDialog.Builder(home).setTitle(tr("分层图标")).setView(preview)
+            .setPositiveButton(tr("使用前景")) { _, _ -> save(app, IconLibrary.FOREGROUND) }
+            .setNegativeButton(tr("取消"), null).show()
     }
 
     private fun save(app: AppEntry, value: String?) {
@@ -297,9 +322,9 @@ internal class IconGallery(
         home.refreshCatalogFaces()
         if (target != null) home.closePage() else home.artwork.prune()
         home.toast(app.title + when (value) {
-            null -> " 已恢复默认设置"
-            IconLibrary.ORIGINAL -> " 已使用原图标"
-            else -> " 已更换图标"
+            null -> tr(" 已恢复默认设置")
+            IconLibrary.ORIGINAL -> tr(" 已使用原图标")
+            else -> tr(" 已更换图标")
         })
     }
 
@@ -311,7 +336,7 @@ internal class IconGallery(
             pad(14, 10)
             isFocusableInTouchMode = true
         }
-        val filter = home.searchField("搜索要更换图标的应用")
+        val filter = home.searchField(tr("搜索要更换图标的应用"))
         val list = ListView(home).apply { divider = null }
         val all = catalog.apps.distinctBy { it.statusKey }
         var entries = all
@@ -334,19 +359,19 @@ internal class IconGallery(
         if (glyph != null) layout.addView(home.row().apply {
             addView(home.symbol(glyphResource(glyph.key), onAccent = true).apply { setBackgroundColor(home.accent); pad(6, 6) },
                 home.dp(44), home.dp(44))
-            weight(home.label("将「${glyph.name}」用于", 18).apply { pad(10, 0) })
-        }, FILL, home.dp(56)) else layout.addView(home.label("选择应用", 21), FILL, home.dp(48))
+            weight(home.label(tr("将「{0}」用于", glyph.name), 18).apply { pad(10, 0) })
+        }, FILL, home.dp(56)) else layout.addView(home.label(tr("选择应用"), 21), FILL, home.dp(48))
         layout.addView(filter.apply { setBackgroundColor(home.palette.field) }, FILL, home.dp(44))
-        layout.addView(home.label("没有匹配的应用", 16, home.palette.muted).apply { list.emptyView = this; pad(0, 16) })
+        layout.addView(home.label(tr("没有匹配的应用"), 16, home.palette.muted).apply { list.emptyView = this; pad(0, 16) })
         layout.addView(list, FILL, home.dp(350))
         list.adapter = adapter
         filter.onQuery { q ->
             entries = all.filter { it.title.contains(q, true) || it.pkg.contains(q, true) ||
-                it.sort.contains(q, true) || (it.secondary && q == "分身") }
+                it.sort.contains(q, true) || (it.secondary && q == tr("分身")) }
             adapter.notifyDataSetChanged()
             list.setSelection(0)
         }
-        val dialog = AlertDialog.Builder(home).setView(layout).setNegativeButton("取消", null).create()
+        val dialog = AlertDialog.Builder(home).setView(layout).setNegativeButton(tr("取消"), null).create()
         list.setOnItemClickListener { _, _, i, _ ->
             dialog.dismiss()
             if (glyph == null) home.iconLibrary(entries[i]) else save(entries[i], glyph.key)

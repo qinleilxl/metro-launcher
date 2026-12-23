@@ -49,9 +49,19 @@ internal class NavigationBar(private val context: Context) : BarStore {
 // A killed service may never get onUnbind. Recover before any component can resume a session.
 // No boot-time re-hiding, no observer fighting a change made by the user or by HyperOS.
 class MetroApp : Application() {
+    private var locales: android.os.LocaleList? = null
     override fun onCreate() {
         super.onCreate()
+        locales = resources.configuration.locales
+        LanguagePacks.init(this)
         NavigationBar(this).restore()
+    }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (locales != newConfig.locales) {
+            locales = newConfig.locales
+            LanguagePacks.init(this)
+        }
     }
 }
 
@@ -95,12 +105,12 @@ internal fun Context.emergencyRestore(): Boolean {
     val restored = restoreBeforeStopping()
     // If the OS rejected restoration, keep working gestures until the user selects keys.
     if (!restored) {
-        toast("请先在系统设置选回三键，再关闭 Metro 手势")
+        toast(tr("请先在系统设置选回三键，再关闭 Metro 手势"))
         return false
     }
     MetroGestures.stop(this)
     val buttons = bar.read() == BarTransaction.BUTTONS
-    toast(if (buttons) "手势已关闭，导航设置为三键" else "手势已关闭，请在系统设置中选三键")
+    toast(if (buttons) tr("手势已关闭，导航设置为三键") else tr("手势已关闭，请在系统设置中选三键"))
     return buttons
 }
 
@@ -110,8 +120,8 @@ class RestoreNavigationTile : TileService() {
         super.onStartListening()
         qsTile?.apply {
             state = Tile.STATE_INACTIVE
-            label = getString(R.string.restore_nav)
-            if (Build.VERSION.SDK_INT >= 29) subtitle = "停用 Metro 手势"
+            label = tr(getString(R.string.restore_nav))
+            if (Build.VERSION.SDK_INT >= 29) subtitle = tr("停用 Metro 手势")
             updateTile()
         }
     }
@@ -129,6 +139,6 @@ class RestoreNavigationTile : TileService() {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             } else startActivityAndCollapse(intent)
-        }.onFailure { toast("请在系统设置搜索「系统导航方式」并选择三键") }
+        }.onFailure { toast(tr("请在系统设置搜索「系统导航方式」并选择三键")) }
     }
 }

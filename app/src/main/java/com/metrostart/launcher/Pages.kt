@@ -19,6 +19,11 @@ internal fun HomeActivity.label(s:String,sz:Int=19,c:Int=palette.foreground)=Tex
     text=s;textSize=sz.toFloat();setTextColor(c);gravity=Gravity.CENTER_VERTICAL
     if(sz>=30)typeface=Typeface.create("sans-serif-light",Typeface.NORMAL)
 }
+internal fun TextView.fitLine(minSp:Int, maxSp:Int) {
+    maxLines=1
+    ellipsize=TextUtils.TruncateAt.END
+    setAutoSizeTextTypeUniformWithConfiguration(minSp,maxSp,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+}
 internal fun Context.column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
 internal fun Context.row()=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
 internal fun HomeActivity.symbol(res:Int,desc:String="",onAccent:Boolean=false)=ImageView(this).apply{
@@ -37,12 +42,13 @@ internal fun LinearLayout.weight(v:View,height:Int=AUTO){addView(v,LinearLayout.
 internal fun HomeActivity.choose(title:String,options:List<String>,pick:(Int)->Unit){
     if(isFinishing||isDestroyed)return
     AlertDialog.Builder(this).setTitle(title).setItems(options.toTypedArray()){_,i->pick(i)}
-        .setNegativeButton("取消",null).show()
+        .setNegativeButton(tr("取消"),null).show()
 }
 
 internal class Pages(private val home:HomeActivity):FrameLayout(home){
     val board=home.board
     val apps=AppsPane(home)
+    var appMenu:AppMenu?=null
     var drawer=false
         private set
     private val slop=ViewConfiguration.get(home).scaledTouchSlop
@@ -65,6 +71,8 @@ internal class Pages(private val home:HomeActivity):FrameLayout(home){
     }
     override fun onSizeChanged(w:Int,h:Int,ow:Int,oh:Int){place(fraction)}
     fun go(right:Boolean,animated:Boolean=true){
+        appMenu?.close(false)
+        if (right) board.closeFolder(false)
         val changed = drawer != right
         drawer=right;anim?.cancel()
         if(changed)home.syncPreviewTargets()
@@ -77,7 +85,7 @@ internal class Pages(private val home:HomeActivity):FrameLayout(home){
         }
     }
     override fun onInterceptTouchEvent(ev:MotionEvent):Boolean{
-        if(board.editing||(drawer&&apps.multi))return false
+        if(appMenu!=null || board.editing || board.folder?.editing==true || (drawer&&apps.multi))return false
         when(ev.actionMasked){
             MotionEvent.ACTION_DOWN->{
                 x0=ev.x;y0=ev.y;axis=0;start=ev.eventTime

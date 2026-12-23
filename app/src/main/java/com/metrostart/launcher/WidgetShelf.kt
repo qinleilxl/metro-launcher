@@ -98,7 +98,7 @@ internal class WidgetShelf(private val a: HomeActivity) {
         adding = false
         if (pending >= 0) discard(pending)
         setPending(-1)
-        if (show) a.toast("无法添加此小组件，请尝试其他组件")
+        if (show) a.toast(tr("无法添加此小组件，请尝试其他组件"))
     }
 
     private fun configure() {
@@ -136,28 +136,28 @@ internal class WidgetShelf(private val a: HomeActivity) {
     fun settings(tile: Tile) {
         val id = tile.id.substringAfter(':').toIntOrNull() ?: return
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
-            ?: return a.toast("小组件暂时不可用，请先打开对应应用")
+            ?: return a.toast(tr("小组件暂时不可用，请先打开对应应用"))
         val size = WidgetLayout(a, info).size
         val fit = tile.copy(size = size)
         val native = original(id)
         val actions = linkedMapOf<String, () -> Unit>()
         if (tile.size != size) {
-            actions["调整为建议尺寸  ${fit.cols} × ${fit.rows}"] = { a.board.fitWidget(tile, size) }
+            actions[tr("调整为建议尺寸  {0} × {1}", fit.cols, fit.rows)] = { a.board.fitWidget(tile, size) }
         }
-        actions[if (native) "恢复 Metro 样式" else "使用应用原始样式"] = {
+        actions[if (native) tr("恢复 Metro 样式") else tr("使用应用原始样式")] = {
             a.prefs.edit().putBoolean(originalKey(id), !native).apply()
             reload(id)
         }
         if (info.configure != null && Build.VERSION.SDK_INT >= 28 &&
             info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0) {
-            actions["重新配置小组件"] = {
+            actions[tr("重新配置小组件")] = {
                 // A cancelled edit must never take the new-widget deletion path.
                 runCatching { launchConfiguration(id, 712) }
-                    .onFailure { a.toast("应用未能打开小组件配置") }
+                    .onFailure { a.toast(tr("应用未能打开小组件配置")) }
             }
         }
-        actions["重新加载小组件"] = { reload(id) }
-        a.choose("小组件设置", actions.keys.toList()) { index ->
+        actions[tr("重新加载小组件")] = { reload(id) }
+        a.choose(tr("小组件设置"), actions.keys.toList()) { index ->
             if (tile in a.board.tiles) actions.values.elementAt(index).invoke()
         }
     }
@@ -192,6 +192,6 @@ internal class WidgetShelf(private val a: HomeActivity) {
                     }
                 }
             }
-        }.getOrNull() ?: a.label("小组件不可用", 15, Color.WHITE).apply { gravity = Gravity.CENTER }
+        }.getOrNull() ?: a.label(tr("小组件不可用"), 15, Color.WHITE).apply { gravity = Gravity.CENTER }
     }
 }

@@ -32,7 +32,7 @@ private object WeatherKey {
         cipher.init(Cipher.ENCRYPT_MODE, get() ?: create())
         val encrypted = cipher.doFinal(value.toByteArray())
         Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(encrypted, Base64.NO_WRAP)
-    }.getOrElse { throw WeatherError("手机无法安全保存 Key，请解锁后重试") }
+    }.getOrElse { throw WeatherError(tr("手机无法安全保存 Key，请解锁后重试")) }
 
     fun open(value: String): String = runCatching {
         val iv = Base64.decode(value.substringBefore('.'), Base64.NO_WRAP)
@@ -40,7 +40,7 @@ private object WeatherKey {
         val cipher = Cipher.getInstance(MODE)
         cipher.init(Cipher.DECRYPT_MODE, requireNotNull(get()), GCMParameterSpec(128, iv))
         cipher.doFinal(data).toString(Charsets.UTF_8)
-    }.getOrElse { throw WeatherError("无法读取已保存的 Key，请重新输入 API Key") }
+    }.getOrElse { throw WeatherError(tr("无法读取已保存的 Key，请重新输入 API Key")) }
 
     fun delete(alias: String = ALIAS) { runCatching { store().deleteEntry(alias) } }
 }
@@ -53,6 +53,7 @@ internal class Weather(private val home: HomeActivity) {
     private val cities by lazy { WeatherCities(home.assets.open("weather-cities.tsv")) }
     private var pauseRefresh = false
     fun hasLocationPermission() = location.granted()
+    fun needsLocationSetup() = location.problem() != null
     private var foreground = false
     private var afterPermission: (() -> Unit)? = null
     private var answered = false
@@ -91,12 +92,12 @@ internal class Weather(private val home: HomeActivity) {
     val refreshing get() = job != null || locating || afterPermission != null
     fun stale(data: WeatherReading) = failure != null || data.stale(System.currentTimeMillis())
     fun status(): String {
-        if (!configured) return if (localOnly) "仅打开本机天气" else "和风天气 · 配置 API"
-        if (!enabled) return "和风天气 · 设置天气地区"
+        if (!configured) return if (localOnly) tr("仅打开本机天气") else tr("和风天气 · 配置 API")
+        if (!enabled) return tr("和风天气 · 设置天气地区")
         val data = reading
-        if (data == null) return failure ?: if (refreshing) "正在更新天气…" else "等待更新"
-        val state = if (stale(data)) " · 缓存" else ""
-        return "和风天气 · " + data.city + " " + data.temperature + "° " + data.text + state
+        if (data == null) return failure ?: if (refreshing) tr("正在更新天气…") else tr("等待更新")
+        val state = if (stale(data)) tr(" · 缓存") else ""
+        return tr("和风天气 · ") + data.city + " " + data.temperature + "° " + data.text + state
     }
 
     fun resume() {
@@ -109,7 +110,7 @@ internal class Weather(private val home: HomeActivity) {
         if (locating) {
             val done = onLocationInterrupted
             cancel()
-            done?.invoke("定位已中止，请回到桌面后重试")
+            done?.invoke(tr("定位已中止，请回到桌面后重试"))
         }
     }
 
@@ -135,9 +136,9 @@ internal class Weather(private val home: HomeActivity) {
 
     private fun hint(error: Throwable) = when (error) {
         is WeatherError -> error.hint
-        is java.net.UnknownHostException -> "无法连接和风天气，请检查 API Host 和网络"
-        is IOException -> "天气连接失败，请检查网络后重试"
-        else -> "未能读取有效天气，请检查地区和 API 配置"
+        is java.net.UnknownHostException -> tr("无法连接和风天气，请检查 API Host 和网络")
+        is IOException -> tr("天气连接失败，请检查网络后重试")
+        else -> tr("未能读取有效天气，请检查地区和 API 配置")
     }
 
     private fun <T> runJob(work: () -> T, complete: (Result<T>) -> Unit) {
@@ -153,10 +154,10 @@ internal class Weather(private val home: HomeActivity) {
     }
 
     fun verifyApi(rawHost: String, newKey: String, done: (String?) -> Unit) {
-        val host = QWeatherPolicy.host(rawHost) ?: return done("请粘贴控制台中以 .qweatherapi.com 结尾的 API Host")
-        if (newKey.isEmpty() && !configured) return done("请填写和风天气 API Key")
-        if (newKey.isEmpty() && host != config.host) return done("已更改 API Host，请重新填写对应的 Key")
-        if (newKey.isNotEmpty() && !QWeatherPolicy.key(newKey)) return done("请检查 Key，去除空格或换行")
+        val host = QWeatherPolicy.host(rawHost) ?: return done(tr("请粘贴控制台中以 .qweatherapi.com 结尾的 API Host"))
+        if (newKey.isEmpty() && !configured) return done(tr("请填写和风天气 API Key"))
+        if (newKey.isEmpty() && host != config.host) return done(tr("已更改 API Host，请重新填写对应的 Key"))
+        if (newKey.isNotEmpty() && !QWeatherPolicy.key(newKey)) return done(tr("请检查 Key，去除空格或换行"))
         cancel()
         val saved = prefs.getString("sealed", null)
         val candidate = config.copy(host = host)
@@ -184,9 +185,9 @@ internal class Weather(private val home: HomeActivity) {
     }
 
     fun verify(input: WeatherConfig, choose: (List<WeatherPlace>) -> Unit, done: (String?) -> Unit) {
-        if (!configured) return done("请先完成 API 配置")
+        if (!configured) return done(tr("请先完成 API 配置"))
         if (!input.automatic && !WeatherPolicy.validCity(input.city))
-            return done("请输入城市、区县、拼音或和风城市 ID")
+            return done(tr("请输入城市、区县、拼音或和风城市 ID"))
         cancel()
         val desired = input.copy(host = config.host)
         if (desired.automatic && !location.granted()) {
@@ -195,7 +196,7 @@ internal class Weather(private val home: HomeActivity) {
                 home.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION_PERMISSION)
             }.onFailure {
                 afterPermission = null
-                done("无法申请大致位置权限，请手动选区")
+                done(tr("无法申请大致位置权限，请手动选区"))
             }
         } else resolve(desired, choose, done)
     }
@@ -210,14 +211,14 @@ internal class Weather(private val home: HomeActivity) {
 
     private fun resolve(input: WeatherConfig, choose: ((List<WeatherPlace>) -> Unit)?, done: ((String?) -> Unit)?) {
         if (!input.automatic) return fetch(input, null, choose, done)
-        if (!location.granted()) return fail("未获大致位置权限，请在系统设置授权或手动选区", done)
-        if (!foreground) return fail("请在桌面可见时更新定位", done)
+        if (!location.granted()) return fail(tr("未获大致位置权限，请在系统设置授权或手动选区"), done)
+        if (!foreground) return fail(tr("请在桌面可见时更新定位"), done)
         locating = true
         onLocationInterrupted = done
         location.locate { coordinates, error ->
             locating = false
             onLocationInterrupted = null
-            if (coordinates == null) fail(error ?: "定位失败，请手动选区", done)
+            if (coordinates == null) fail(error ?: tr("定位失败，请手动选区"), done)
             else fetch(input, coordinates, null, done)
         }
     }
@@ -234,7 +235,7 @@ internal class Weather(private val home: HomeActivity) {
                 requireNotNull(point)
                 val nearby = cities.nearby(point.latitude, point.longitude)
                 // The name is approximate. The weather itself is always for the device point.
-                input.copy(place = null, city = nearby?.let { it.name + "附近" } ?: "当前位置")
+                input.copy(place = null, city = nearby?.let { it.name + tr("附近") } ?: tr("当前位置"))
             } else {
                 val place = input.place ?: run {
                     val candidates = cities.search(input.city).ifEmpty { QWeather.lookup(input, key) }

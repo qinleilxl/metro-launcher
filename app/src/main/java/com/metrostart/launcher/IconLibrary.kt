@@ -4,12 +4,14 @@ package com.metrostart.launcher
  * but changing one package or one profile must never affect any other instance. */
 internal data class Glyph(
     val key: String,
-    val name: String,
-    val category: String,
+    private val sourceName: String,
+    private val sourceCategory: String,
     val packages: String,
     val aliases: String
 ) {
-    fun matches(term: String) = term.isEmpty() || name.contains(term, true) ||
+    val name get() = tr(sourceName)
+    val category get() = tr(sourceCategory)
+    fun matches(term: String) = term.isEmpty() || name.contains(term, true) || sourceName.contains(term, true) ||
         key.contains(term, true) || aliases.contains(term, true) || packages.contains(term, true)
 }
 
@@ -17,9 +19,20 @@ internal object IconLibrary {
     const val FOREGROUND = "adaptive-foreground"
     const val ORIGINAL = "original"
     const val AUTO_PREF = "icons.auto"
+    // Older releases saved the pair as two independent choices. Keep those
+    // working without a migration, and leave foreground-only icons alone.
+    fun paired(choice: String?, background: String, visible: Boolean) =
+        choice == FOREGROUND && background == "adaptive" && visible
+
+    // Only an explicit per-face choice overrides the drawer's accent. Global
+    // tile defaults and wallpaper cutouts do not apply to the opaque list.
+    fun drawerBackground(override: String?) = when (override) {
+        "custom", "original", "picture", "adaptive" -> true
+        else -> false
+    }
     fun preference(instance: String) = "icons.app.$instance"
     val all = bundledGlyphs()
-    val categories = all.map { it.category }.distinct()
+    val categories by Localized { all.map { it.category }.distinct() }
     private val byKey = all.associateBy { it.key }
     private val byPackage = buildMap {
         for (icon in all) for (pkg in icon.packages.split(' ')) {
@@ -29,7 +42,8 @@ internal object IconLibrary {
     fun find(key: String?) = byKey[key]
     // A manual assignment can outlive the resource it referenced.
     fun currentChoice(key: String?): String? =
-        if (key == ORIGINAL || key == FOREGROUND || ArtworkKey.icon(key)) key else find(key)?.key
+        if (key == ORIGINAL || key == FOREGROUND || ArtworkKey.icon(key) || PackIcon.read(key) != null) key
+        else find(key)?.key
 
     fun resolve(pkg: String, choice: String?, automatic: Boolean): Glyph? {
         if (choice == ORIGINAL || choice == FOREGROUND || ArtworkKey.icon(choice)) return null

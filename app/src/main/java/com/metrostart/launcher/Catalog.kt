@@ -23,27 +23,27 @@ internal data class AppEntry(val id:String, val title:String, val pkg:String="",
     val statusKey get()=AppInstance.packageKey(id,pkg)
     val section get()=sort.firstOrNull()?.takeIf{it in 'A'..'Z'}?.toString()?:"#"
 }
-internal val builtins=listOf(
- AppEntry("phone","电话",sort="DIANHUA",icon=R.drawable.g_phone),
- AppEntry("sms","消息",sort="XIAOXI",icon=R.drawable.g_sms),
- AppEntry("people","人脉",sort="RENMAI",icon=R.drawable.g_people),
- AppEntry("mail","邮件",sort="YOUJIAN",icon=R.drawable.g_mail),
- AppEntry("calendar","日历",sort="RILI",icon=R.drawable.g_calendar),
- AppEntry("photo","照片",sort="ZHAOPIAN",icon=R.drawable.g_photo),
- AppEntry("camera","相机",sort="XIANGJI",icon=R.drawable.g_camera),
- AppEntry("web","浏览器",sort="LIULANQI",icon=R.drawable.g_web),
- AppEntry("store","应用商店",sort="YINGYONGSHANGDIAN",icon=R.drawable.g_store),
- AppEntry("settings","系统设置",sort="XITONGSHEZHI",icon=R.drawable.g_settings),
- AppEntry("weather","天气",sort="TIANQI",icon=R.drawable.g_weather),
- AppEntry("music","音乐",sort="YINYUE",icon=R.drawable.g_music),
- AppEntry("clock","时钟",sort="SHIZHONG",icon=R.drawable.g_clock),
- AppEntry("calc","计算器",sort="JISUANQI",icon=R.drawable.g_calc),
- AppEntry("note","便笺",sort="BIANJIAN",icon=R.drawable.g_note),
- AppEntry("battery","电池",sort="DIANCHI",icon=R.drawable.g_battery),
- AppEntry("files","文件",sort="WENJIAN",icon=R.drawable.g_files),
- AppEntry("theme","桌面设置",sort="ZHUOMIANSHEZHI",icon=R.drawable.g_theme)
-)
-internal val builtinMap=builtins.associateBy{it.id}
+internal val builtins by Localized { listOf(
+ AppEntry("phone",tr("电话"),sort="DIANHUA",icon=R.drawable.g_phone),
+ AppEntry("sms",tr("消息"),sort="XIAOXI",icon=R.drawable.g_sms),
+ AppEntry("people",tr("人脉"),sort="RENMAI",icon=R.drawable.g_people),
+ AppEntry("mail",tr("邮件"),sort="YOUJIAN",icon=R.drawable.g_mail),
+ AppEntry("calendar",tr("日历"),sort="RILI",icon=R.drawable.g_calendar),
+ AppEntry("photo",tr("照片"),sort="ZHAOPIAN",icon=R.drawable.g_photo),
+ AppEntry("camera",tr("相机"),sort="XIANGJI",icon=R.drawable.g_camera),
+ AppEntry("web",tr("浏览器"),sort="LIULANQI",icon=R.drawable.g_web),
+ AppEntry("store",tr("应用商店"),sort="YINGYONGSHANGDIAN",icon=R.drawable.g_store),
+ AppEntry("settings",tr("系统设置"),sort="XITONGSHEZHI",icon=R.drawable.g_settings),
+ AppEntry("weather",tr("天气"),sort="TIANQI",icon=R.drawable.g_weather),
+ AppEntry("music",tr("音乐"),sort="YINYUE",icon=R.drawable.g_music),
+ AppEntry("clock",tr("时钟"),sort="SHIZHONG",icon=R.drawable.g_clock),
+ AppEntry("calc",tr("计算器"),sort="JISUANQI",icon=R.drawable.g_calc),
+ AppEntry("note",tr("便笺"),sort="BIANJIAN",icon=R.drawable.g_note),
+ AppEntry("battery",tr("电池"),sort="DIANCHI",icon=R.drawable.g_battery),
+ AppEntry("files",tr("文件"),sort="WENJIAN",icon=R.drawable.g_files),
+ AppEntry("theme",tr("桌面设置"),sort="ZHUOMIANSHEZHI",icon=R.drawable.g_theme)
+) }
+internal val builtinMap by Localized { builtins.associateBy{it.id} }
 internal fun initialTiles()=builtins.mapIndexed{i,e->
  Tile(e.id,when{i==4||i==5||i==10 -> "w";i in 6..9||i>=12 -> "s";else -> "m"},-1,-1)
 }
@@ -55,6 +55,7 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
     private val sortCache=HashMap<String,String>()
     private val users=a.getSystemService(UserManager::class.java)!!
     private val icons=android.util.LruCache<String,Drawable.ConstantState>(96)
+    val iconPacks = IconPacks(a)
     @Volatile var apps:List<AppEntry> = emptyList()
         private set
     private var index=AppIndex(apps,AppEntry::id)
@@ -63,6 +64,7 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
         this.user==user && componentName.packageName!=a.packageName && componentName.className!="android.app.AppDetailsActivity"
 
     fun scan():List<AppEntry>{
+        iconPacks.refresh()
         fun create(c:ComponentName,title:String,info:LauncherActivityInfo?=null,serial:Long?=null):AppEntry{
             val clean=title.trim().ifBlank{c.packageName}
             val key=sortCache.getOrPut(clean){
@@ -151,11 +153,11 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
     }
     fun canGroup(id:String) = Tile(id).appTile && find(id)!=null
     fun destination(id:String):String=when{
-        id=="people"&&prefs.getBoolean("people.picker",false)->"联系人选择页"
-        id=="people"&&binding(id)==null->"系统联系人列表"
-        else->find(id)?.title?:"自动匹配"
+        id=="people"&&prefs.getBoolean("people.picker",false)->tr("联系人选择页")
+        id=="people"&&binding(id)==null->tr("系统联系人列表")
+        else->find(id)?.title?:tr("自动匹配")
     }
-    fun label(id:String)=builtinMap[id]?.title?:index.resolve(id)?.title?:if(AppInstance.secondary(id))"Ⅱ · 分身不可用" else id.substringBefore('/').substringAfterLast('.').ifBlank{"应用"}
+    fun label(id:String)=builtinMap[id]?.title?:index.resolve(id)?.title?:if(AppInstance.secondary(id))tr("Ⅱ · 分身不可用") else id.substringBefore('/').substringAfterLast('.').ifBlank{tr("应用")}
     var automaticIcons:Boolean
         get()=prefs.getBoolean(IconLibrary.AUTO_PREF,true)
         set(value){ prefs.edit().putBoolean(IconLibrary.AUTO_PREF,value).apply() }
@@ -172,19 +174,47 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
         // Preserve live Metro shortcuts. A user's explicit choice also applies
         // to their static symbol, while the store follows its actual app.
         if(shortcut!=null && (entry==null || (id!="store" && iconChoice(entry)==null)))
-            return a.getDrawable(shortcut.icon)
+            return defaultSymbol(id)
         return entry?.let{icon(it,true)} ?: shortcut?.let{a.getDrawable(it.icon)}
     }
-    fun defaultSymbol(id:String)=builtinMap[id]?.let{a.getDrawable(it.icon)}
+    fun defaultSymbol(id:String):Drawable? {
+        if(automaticIcons) find(id)?.let { app -> iconPacks.automatic(app)?.let { return it } }
+        return builtinMap[id]?.let{a.getDrawable(it.icon)}
+    }
     fun icon(entry:AppEntry,tile:Boolean=false):Drawable? = appIcon(entry,tile,iconChoice(entry))
     fun appIcon(entry:AppEntry,tile:Boolean,choice:String?):Drawable?{
         if(entry.icon!=0)return tileIcon(entry.id)
         if(choice==IconLibrary.FOREGROUND)return foreground(entry)?:originalIcon(entry,tile)
         if(choice!=null && ArtworkKey.icon(choice))return a.artwork.icon(choice)?.let{BitmapDrawable(a.resources,it)}
             ?:originalIcon(entry,tile)
+        val manual = PackIcon.read(choice)
+        if (manual != null) iconPacks.drawable(manual)?.let { return it }
+        if ((choice == null || manual != null) && automaticIcons)
+            iconPacks.automatic(entry)?.let { return it }
         val glyph=IconLibrary.resolve(entry.pkg,choice,automaticIcons)
         return glyph?.let{a.getDrawable(glyphResource(it.key))} ?: originalIcon(entry,tile)
     }
+    // The app's original adaptive layers survive a user-selected glyph. Each
+    // caller owns its bounds; the original icon cache is cleared on package scans.
+    fun backgroundLayer(entry:AppEntry):Drawable? = runCatching {
+        val layer=(originalIcon(entry,true) as? AdaptiveIconDrawable)?.background ?: return null
+        (layer.constantState?.newDrawable(a.resources) ?: layer).mutate()
+    }.getOrNull()
+
+    // Sample only when choosing a layer. Labels sit along the bottom edge.
+    fun lightBackground(entry:AppEntry):Boolean = runCatching {
+        val layer=backgroundLayer(entry) ?: return false
+        val bitmap=Bitmap.createBitmap(12,12,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(bitmap)
+        canvas.drawColor(a.accent)
+        layer.setBounds(0,0,12,12)
+        layer.draw(canvas)
+        var luminance=0f
+        for(y in 9..11)for(x in 0..11)luminance+=android.graphics.Color.luminance(bitmap.getPixel(x,y))
+        bitmap.recycle()
+        luminance/36f>.18f
+    }.getOrDefault(false)
+
     fun foreground(entry:AppEntry):Drawable? {
         val key="foreground/${entry.id}"
         icons[key]?.let{return it.newDrawable(a.resources)}

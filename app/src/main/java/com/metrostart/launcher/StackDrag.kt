@@ -58,7 +58,7 @@ internal class StackDrag(
             if (!cell.startDragAndDrop(null, shadow, this, 0)) return@setOnLongClickListener false
             source = index
             normalHint = hint.text
-            hint.text = "拖到另一面，松手换位"
+            hint.text = tr("拖到另一面，松手换位")
             cell.alpha = .45f
             true
         }
@@ -78,10 +78,10 @@ internal class StackDrag(
         cells.getOrNull(target)?.overlay?.remove(outline)
         target = next
         hint.text = when {
-            next < 0 -> "拖到另一面，松手换位"
-            slots[next].isNotBlank() -> "松手与${slotNames[next]}互换"
-            source == 0 && slots.count(String::isNotBlank) > 1 -> "移到${slotNames[next]}，另一面补到正面"
-            else -> "松手移到${slotNames[next]}"
+            next < 0 -> tr("拖到另一面，松手换位")
+            slots[next].isNotBlank() -> tr("松手与{0}互换", slotNames[next])
+            source == 0 && slots.count(String::isNotBlank) > 1 -> tr("移到{0}，另一面补到正面", slotNames[next])
+            else -> tr("松手移到{0}", slotNames[next])
         }
         val cell = cells.getOrNull(next) ?: return
         val color = (cell.background as ColorDrawable).color

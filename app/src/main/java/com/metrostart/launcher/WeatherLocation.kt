@@ -38,13 +38,13 @@ internal class WeatherLocation(private val context: Context) {
     private fun enabled(provider: String) = runCatching { manager?.isProviderEnabled(provider) == true }
         .getOrDefault(false)
 
-    private fun problem(): String? = when {
-        !granted() -> "请允许 Metro 使用大致位置，或手动选择地区"
-        manager == null -> "设备未提供定位服务，请手动选择地区"
+    fun problem(): String? = when {
+        !granted() -> tr("请允许 Metro 使用大致位置，或手动选择地区")
+        manager == null -> tr("设备未提供定位服务，请手动选择地区")
         Build.VERSION.SDK_INT >= 28 && !runCatching { manager.isLocationEnabled }.getOrDefault(false) ->
-            "请开启系统定位，或手动选择地区"
+            tr("请开启系统定位，或手动选择地区")
         Build.VERSION.SDK_INT < 28 && !enabled(LocationManager.NETWORK_PROVIDER) &&
-            !enabled(LocationManager.GPS_PROVIDER) -> "请开启系统定位，或手动选择地区"
+            !enabled(LocationManager.GPS_PROVIDER) -> tr("请开启系统定位，或手动选择地区")
         else -> null
     }
 
@@ -56,7 +56,7 @@ internal class WeatherLocation(private val context: Context) {
 
     private inner class Request(private val done: (WeatherPoint?, String?) -> Unit) : Runnable {
         private val cleanup = mutableListOf<() -> Unit>()
-        private val timeout = Runnable { finish(null, "定位超时，请稍后再试或手动选择地区") }
+        private val timeout = Runnable { finish(null, tr("定位超时，请稍后再试或手动选择地区")) }
         private var pending = 0
 
         override fun run() {
@@ -108,7 +108,7 @@ internal class WeatherLocation(private val context: Context) {
             else if (--pending == 0) finish(null)
         }
 
-        private fun finish(fix: Location?, error: String = "暂时无法定位，请稍后再试或手动选择地区") {
+        private fun finish(fix: Location?, error: String = tr("暂时无法定位，请稍后再试或手动选择地区")) {
             if (active !== this) return
             cancel()
             val reason = problem()

@@ -6,12 +6,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** METROV liveTileAnimationType names. Both the chooser and the real tiles use this renderer. */
-internal val liveStyles = linkedMapOf(
-    "flip" to "翻转", "flipHorizontal" to "水平翻转",
-    "peekUp" to "向上探出", "peekDown" to "向下探出",
-    "peekLeft" to "向左探出", "peekRight" to "向右探出",
-    "fade" to "淡变", "zoom" to "缩放", "cardSlide" to "卡片滑动", "none" to "无动画"
-)
+internal val liveStyles by Localized { linkedMapOf(
+    "flip" to tr("翻转"), "flipHorizontal" to tr("水平翻转"),
+    "peekUp" to tr("向上探出"), "peekDown" to tr("向下探出"),
+    "peekLeft" to tr("向左探出"), "peekRight" to tr("向右探出"),
+    "fade" to tr("淡变"), "zoom" to tr("缩放"), "cardSlide" to tr("卡片滑动"), "none" to tr("无动画")
+) }
 
 /** Operates only on the tile's contents. The wallpaper and the holder's 3D gesture stay in place. */
 internal class LiveTransition {

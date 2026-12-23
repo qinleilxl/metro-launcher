@@ -42,7 +42,7 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
 
     init {
         addView(current, FILL, FILL)
-        contentDescription = "聚合磁贴，${current.contentDescription}"
+        contentDescription = tr("聚合磁贴，{0}", current.contentDescription)
     }
 
     fun finishTurn() {
@@ -190,7 +190,7 @@ internal class StackFace(private val home: HomeActivity, private val group: Tile
             if (child !== current) removeViewInLayout(child)
         }
         current.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        contentDescription = "聚合磁贴，${current.contentDescription}"
+        contentDescription = tr("聚合磁贴，{0}", current.contentDescription)
         (parent as? View)?.contentDescription = contentDescription
         current.invalidate()
         (parent as? View)?.invalidate()

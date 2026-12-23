@@ -138,7 +138,7 @@ internal class Artwork(private val home: HomeActivity) {
     fun prune() {
         home.io.execute {
             val keep = home.prefs.all.filterKeys { it.startsWith("icons.app.") ||
-                it.startsWith("face.") && it.endsWith(".picture") }.values.toSet()
+                it.startsWith("face.") && (it.endsWith(".picture") || it.endsWith(".beforeLayers.icon")) }.values.toSet()
             dir.listFiles()?.forEach { file ->
                 val key = file.name
                 if ((ArtworkKey.icon(key) || ArtworkKey.tile(key)) && key !in keep) {

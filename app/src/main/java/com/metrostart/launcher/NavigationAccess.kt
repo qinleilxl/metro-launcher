@@ -46,13 +46,13 @@ internal class NavigationAccess(
     private var bound = false
     private var executing = false
     private var closed = false
-    private val timeout = Runnable { finish("请求超时，请确认 Shizuku 仍在运行后重试。") }
-    private val death = Shizuku.OnBinderDeadListener { finish("Shizuku 连接已断开，请重新启动后再试。") }
+    private val timeout = Runnable { finish(tr("请求超时，请确认 Shizuku 仍在运行后重试。")) }
+    private val death = Shizuku.OnBinderDeadListener { finish(tr("Shizuku 连接已断开，请重新启动后再试。")) }
     private val result = Shizuku.OnRequestPermissionResultListener { request, answer ->
         if (request == code && current === this && !bound) {
             whenFocused {
                 if (answer == PackageManager.PERMISSION_GRANTED) bind()
-                else finish("Shizuku 访问被拒绝。可以重试，或在 Shizuku 的「已授权的应用」中允许 Metro Launcher。")
+                else finish(tr("Shizuku 访问被拒绝。可以重试，或在 Shizuku 的「已授权的应用」中允许 Metro Launcher。"))
             }
         }
     }
@@ -73,10 +73,10 @@ internal class NavigationAccess(
             Shizuku.addRequestPermissionResultListener(result, main)
             when {
                 context.shizukuState() == ShizukuState.ALLOWED -> bind()
-                Shizuku.shouldShowRequestPermissionRationale() -> finish("请在 Shizuku 的「已授权的应用」中允许 Metro Launcher 后重试。")
+                Shizuku.shouldShowRequestPermissionRationale() -> finish(tr("请在 Shizuku 的「已授权的应用」中允许 Metro Launcher 后重试。"))
                 else -> Shizuku.requestPermission(code)
             }
-        }.onFailure { finish("无法申请授权，请检查 Shizuku 是否正在运行。") }
+        }.onFailure { finish(tr("无法申请授权，请检查 Shizuku 是否正在运行。")) }
     }
 
     // The permission sheet can return its result before our dialog has regained focus.
@@ -84,26 +84,26 @@ internal class NavigationAccess(
         if (current !== this || closed) return
         when {
             focused() -> block()
-            SystemClock.uptimeMillis() >= until -> finish("已离开设置，操作已取消。")
+            SystemClock.uptimeMillis() >= until -> finish(tr("已离开设置，操作已取消。"))
             else -> main.postDelayed({ whenFocused(until, block) }, 75)
         }
     }
 
     private fun bind() {
         if (bound || current !== this) return
-        if (!safeToRun(grant)) return finish("导航状态已改变，请检查三键设置后重试。")
+        if (!safeToRun(grant)) return finish(tr("导航状态已改变，请检查三键设置后重试。"))
         main.removeCallbacks(timeout)
         main.postDelayed(timeout, 12_000)
         runCatching {
             check(context.shizukuState() == ShizukuState.ALLOWED)
             bound = true
             Shizuku.bindUserService(args, this)
-        }.onFailure { finish("无法连接授权服务，请检查 Shizuku 版本和授权。") }
+        }.onFailure { finish(tr("无法连接授权服务，请检查 Shizuku 版本和授权。")) }
     }
 
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
         if (current !== this || !bound || executing || closed) return
-        if (!focused() || !safeToRun(grant)) return finish("导航状态已改变，已取消操作。")
+        if (!focused() || !safeToRun(grant)) return finish(tr("导航状态已改变，已取消操作。"))
         executing = true
         val requested = grant
         val request = code
@@ -115,14 +115,14 @@ internal class NavigationAccess(
                 if (current !== this || code != request) return@post
                 // Check Android's actual grant. A Shizuku approval alone is insufficient.
                 if (!success || context.hasNavGrant != requested) {
-                    finish("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。")
+                    finish(tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。"))
                 } else finish(null)
             }
         }
     }
 
     override fun onServiceDisconnected(name: ComponentName) {
-        if (bound && !executing) finish("授权服务已断开，请重试。")
+        if (bound && !executing) finish(tr("授权服务已断开，请重试。"))
     }
 
     fun close() {

@@ -12,13 +12,14 @@ internal fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject
 internal fun JSONArray.strings() = (0 until length()).mapNotNull { opt(it) as? String }.filter { it.isNotBlank() }
 
 internal object QWeather {
+    private val language get() = if (I18n.locale.script == "Hant") "zh-hant" else I18n.locale.language
     private fun get(config: WeatherConfig, key: String, path: String): JSONObject {
-        val host = QWeatherPolicy.host(config.host) ?: throw WeatherError("请检查和风天气 API Host")
+        val host = QWeatherPolicy.host(config.host) ?: throw WeatherError(tr("请检查和风天气 API Host"))
         return WeatherHttp.request(URL("https://" + host + path), key)
     }
 
     fun lookup(config: WeatherConfig, key: String): List<WeatherPlace> {
-        val response = get(config, key, "/geo/v2/city/lookup?lang=zh&number=10&location=" + parameter(config.city))
+        val response = get(config, key, "/geo/v2/city/lookup?lang=$language&number=10&location=" + parameter(config.city))
         val places = response.optJSONArray("location")?.objects().orEmpty().mapNotNull { item ->
             runCatching {
                 val name = item.requiredText("name")
@@ -75,7 +76,7 @@ internal object QWeather {
     }
 
     private fun current(config: WeatherConfig, key: String, coords: String): JSONObject =
-        get(config, key, "/weather/v1/current/$coords?lang=zh&localTime=true")
+        get(config, key, "/weather/v1/current/$coords?lang=$language&localTime=true")
 
     fun verify(config: WeatherConfig, key: String) {
         // Check the required product only. This public point never becomes a saved location.
@@ -102,14 +103,14 @@ internal object QWeather {
             humidity = current.optDouble("humidity").takeIf { it in 0.0..1.0 }?.let { (it * 100).roundToInt() },
             windScale = current.optJSONObject("wind")?.optInt("scale", -1)?.takeIf { it in 0..17 }
         )
-        if (!reading.usable(received)) throw WeatherError("实况时间异常或已过期，请检查手机时间或稍后重试")
+        if (!reading.usable(received)) throw WeatherError(tr("实况时间异常或已过期，请检查手机时间或稍后重试"))
         val credits = current.credits().toMutableSet()
         val days = optional {
-            val daily = get(config, key, "/weather/v1/daily/$coords?days=7&lang=zh&localTime=true")
+            val daily = get(config, key, "/weather/v1/daily/$coords?days=7&lang=$language&localTime=true")
             forecast(daily, zone, received).also { if (it.isNotEmpty()) credits.addAll(daily.credits()) }
         }
         val air = if (config.air) optional {
-            val airData = get(config, key, "/airquality/v1/current/$coords?lang=zh")
+            val airData = get(config, key, "/airquality/v1/current/$coords?lang=$language")
             airIndex(airData)?.also { credits.addAll(airData.credits()) }
         } else null
         return reading.copy(days = days.orEmpty(), aqi = air?.first, aqiName = air?.second, credits = credits.toList())

@@ -9,17 +9,23 @@ fun main() {
     check(contactInitial(null) == null && contactInitial(" ") == null)
     check(contactInitial("+86 1234") == null && contactInitial("13812345678") == null)
 
+    check(MAX_PEOPLE==200)
     check(PeopleGrid(2,2,"normal").slots==9)
+    check(PeopleGrid(2,2,"circles").slots==9)
     check(PeopleGrid(4,2,"normal").slots==18)
     check(PeopleGrid(2,2,"sparse").slots==4)
     check(PeopleGrid(2,2,"dense").slots==16)
     val single=PeopleGrid(1,1,"normal",Random(22))
     single.bind(1,11)
     repeat(30){single.advance(); check(single.index(0)==0)}
-    single.bind(0,12)
-    val seen=mutableSetOf<Int>()
-    repeat(12){single.advance(); seen.add(single.index(0))}
-    check(seen.size==12)
+    for (photos in listOf(0, MAX_PEOPLE)) {
+        single.bind(photos, MAX_PEOPLE - photos)
+        repeat(MAX_PEOPLE) { i ->
+            check(single.index(0)==i)
+            single.advance()
+        }
+        check(single.index(0)==0)
+    }
     val empty=PeopleGrid(2,2,"normal",Random(71))
     empty.bind(0,0)
     for (i in 0 until empty.slots) {
@@ -41,7 +47,8 @@ fun main() {
     for ((width,height) in listOf(1 to 2,2 to 2,4 to 2,2 to 4,6 to 6)) {
         for (layout in listOf("normal","dense","circles","sparse")) {
             val grid=PeopleGrid(width,height,layout,Random(23))
-            for ((photos,letters) in listOf(1 to 0,1 to 11,0 to 12,6 to 0,12 to 0,3 to 9,0 to 0)) {
+            for ((photos,letters) in listOf(1 to 0,1 to 11,0 to 12,6 to 0,12 to 0,3 to 9,
+                MAX_PEOPLE to 0, 3 to MAX_PEOPLE - 3, 0 to 0)) {
                 grid.bind(photos,letters)
                 if (photos>0) check((0 until grid.slots).any {grid.index(it)==0})
                 var sinceSplit=-50

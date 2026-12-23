@@ -31,7 +31,7 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
         addView(a.row().apply {
             weight(heading)
             addView(current)
-            addView(a.symbol(R.drawable.g_edit, "编辑颜色").apply { pad(6, 6) }, a.dp(30), a.dp(30))
+            addView(a.symbol(R.drawable.g_edit, tr("编辑颜色")).apply { pad(6, 6) }, a.dp(30), a.dp(30))
             press { customize() }
         }, FILL, a.dp(48))
         AccentColors.presets.keys.chunked(6).forEach { addView(line(it, true)) }
@@ -47,7 +47,7 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
             val ink = if (Color.luminance(color) > .42f) Color.BLACK else Color.WHITE
             val swatch = a.label("", 24, ink).apply {
                 gravity = Gravity.CENTER
-                contentDescription = (AccentColors.presets[color] ?: "自定义") + " " + AccentColors.hex(color)
+                contentDescription = (AccentColors.presets[color] ?: tr("自定义")) + " " + AccentColors.hex(color)
                 background = GradientDrawable().apply {
                     setColor(color)
                     if (!presets) setStroke(a.dp(1), a.palette.disabled)
@@ -59,7 +59,7 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
             cell(swatch)
         }
         if (presets && colors.size < 6) {
-            cell(a.label("＋ 自定义", 16).apply {
+            cell(a.label(tr("＋ 自定义"), 16).apply {
                 gravity = Gravity.CENTER
                 setBackgroundColor(a.palette.field)
                 press { customize() }
@@ -71,7 +71,7 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
 
     fun select(color: Int) {
         selected = color
-        current.text = (AccentColors.presets[color] ?: "自定义") + "   " + AccentColors.hex(color)
+        current.text = (AccentColors.presets[color] ?: tr("自定义")) + "   " + AccentColors.hex(color)
         heading.setTextColor(a.accentInk)
         fun check(view: TextView) {
             view.isSelected = view.tag == selected
@@ -81,7 +81,7 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
         recent.removeAllViews()
         val history = a.recentColors(color)
         if (history.isNotEmpty()) {
-            recent.addView(a.label("最近自定义", 14, a.palette.muted).apply { pad(0, 6) })
+            recent.addView(a.label(tr("最近自定义"), 14, a.palette.muted).apply { pad(0, 6) })
             val row = line(history, false)
             for (i in history.indices) check(row.getChildAt(i) as TextView)
             recent.addView(row)
@@ -90,8 +90,8 @@ internal class AccentGrid(private val a: HomeActivity, title: String, private va
 }
 
 internal fun HomeActivity.chooseTileColor(start: Int, pick: (Int) -> Unit) {
-    val page = MetroPanel(this, "磁贴颜色")
-    val grid = AccentGrid(this, "当前颜色") { color -> closePage(); pick(color) }
+    val page = MetroPanel(this, tr("磁贴颜色"))
+    val grid = AccentGrid(this, tr("当前颜色")) { color -> closePage(); pick(color) }
     grid.select(start)
     page.body.addView(grid)
     showPage(page)
@@ -100,11 +100,11 @@ internal fun HomeActivity.chooseTileColor(start: Int, pick: (Int) -> Unit) {
 private val rainbow = IntArray(7) { Color.HSVToColor(floatArrayOf(it % 6 * 60f, 1f, 1f)) }
 
 private class ColorMixer(private val a: HomeActivity, start: Int, private val pick: (Int) -> Unit) {
-    private val page = MetroPanel(a, "自定义颜色")
+    private val page = MetroPanel(a, tr("自定义颜色"))
     private val hsv = FloatArray(3).also { Color.colorToHSV(start, it) }
     private var color = start
     private var writing = false
-    private val save = a.label("确定", 17, a.accentInk)
+    private val save = a.label(tr("确定"), 17, a.accentInk)
     private val field = a.searchField("#RRGGBB")
     private val hint = a.label("", 14, a.palette.muted)
     private val sample = a.row()
@@ -134,7 +134,7 @@ private class ColorMixer(private val a: HomeActivity, start: Int, private val pi
         page.body.addView(plane, LinearLayout.LayoutParams(FILL, dp(164)).apply {
             topMargin = dp(16); bottomMargin = dp(8)
         })
-        listOf("色相", "饱和度", "亮度").forEachIndexed { i, title ->
+        listOf(tr("色相"), tr("饱和度"), tr("亮度")).forEachIndexed { i, title ->
             val slider = sliders[i]
             slider.max = if (i == 0) 360 else 100
             slider.contentDescription = title
@@ -168,7 +168,7 @@ private class ColorMixer(private val a: HomeActivity, start: Int, private val pi
             addView(label("HEX", 16), dp(64), AUTO)
             field.setBackgroundColor(palette.field)
             field.typeface = Typeface.MONOSPACE
-            field.contentDescription = "六位十六进制颜色"
+            field.contentDescription = tr("六位十六进制颜色")
             field.setSelectAllOnFocus(true)
             field.pad(12, 0)
             weight(field, dp(46))
@@ -182,7 +182,7 @@ private class ColorMixer(private val a: HomeActivity, start: Int, private val pi
                 save.alpha = .36f
                 field.setTextColor(palette.error)
                 hint.setTextColor(palette.error)
-                hint.text = "请输入六位颜色值，例如 #0098DF"
+                hint.text = tr("请输入六位颜色值，例如 #0098DF")
             } else {
                 Color.colorToHSV(parsed, hsv)
                 update(parsed, fromText = true)
@@ -198,7 +198,7 @@ private class ColorMixer(private val a: HomeActivity, start: Int, private val pi
         save.alpha = 1f
         field.setTextColor(a.palette.foreground)
         hint.setTextColor(a.palette.muted)
-        hint.text = if (Color.luminance(color) > .46f) "颜色较浅，白色图标和文字可能看不清。" else ""
+        hint.text = if (Color.luminance(color) > .46f) tr("颜色较浅，白色图标和文字可能看不清。") else ""
         for (i in 0 until sample.childCount) sample.getChildAt(i).setBackgroundColor(color)
         plane.invalidate()
         for (i in sliders.indices) {

@@ -10,8 +10,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
-internal val slotNames=listOf("正面","上方","下方","左侧","右侧","背面")
-private val slotLabels=listOf("正面","上方 · 下滑","下方 · 上滑","左侧 · 右滑","右侧 · 左滑","背面 · 连滑")
+internal val slotNames by Localized { listOf(tr("正面"),tr("上方"),tr("下方"),tr("左侧"),tr("右侧"),tr("背面")) }
+private val slotLabels by Localized { listOf(tr("正面"),tr("上方 · 下滑"),tr("下方 · 上滑"),tr("左侧 · 右滑"),tr("右侧 · 左滑"),tr("背面 · 连滑")) }
 
 private fun HomeActivity.memberIcon(id:String)=
     catalog.tileIcon(id)
@@ -32,19 +32,19 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
     val draft=if(stack)MutableList(TileGrid.FACE_COUNT){members.getOrNull(it).orEmpty()}
         else members.filter{it.isNotBlank()}.distinct().toMutableList()
     val name=EditText(this).apply{
-        hint="文件夹名称";setTextColor(palette.foreground);setHintTextColor(palette.hint);textSize=20f
+        hint=tr("文件夹名称");setTextColor(palette.foreground);setHintTextColor(palette.hint);textSize=20f
         setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_DONE
-        setText(title);setSelection(text.length)
+        setText(if(old?.folder==true && title=="文件夹") "" else title);setSelection(text.length)
     }
-    val done=label("完成",17).apply{gravity=Gravity.CENTER}
+    val done=label(tr("完成"),17).apply{gravity=Gravity.CENTER}
     fun issue():String? {
         val ids=draft.filter{it.isNotBlank()}
         return when{
-            editingStack&&ids.isEmpty()->"请至少保留一个应用"
+            editingStack&&ids.isEmpty()->tr("请至少保留一个应用")
             editingStack&&ids.size==1&&ids.first() in members->null
-            stack&&!editingStack&&draft[0].isBlank()->"请选择正面应用"
-            ids.size<2->if(stack)"请在周围再选一个应用" else "请至少选择两个应用"
-            ids.distinctBy(catalog::pinKey).size<ids.size->"同一应用只能选择一次"
+            stack&&!editingStack&&draft[0].isBlank()->tr("请选择正面应用")
+            ids.size<2->if(stack)tr("请在周围再选一个应用") else tr("请至少选择两个应用")
+            ids.distinctBy(catalog::pinKey).size<ids.size->tr("同一应用只能选择一次")
             else->null
         }
     }
@@ -62,26 +62,26 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
         }
     }
     if(stack){
-        val page=MetroPanel(this,"聚合磁贴")
+        val page=MetroPanel(this,tr("聚合磁贴"))
         page.bar.addView(done,dp(70),dp(48))
         val body=page.body
         val history=java.util.ArrayDeque<List<String>>()
         val refreshCells=mutableListOf<()->Unit>()
         val hint=label("",15,palette.muted).apply{singleLineLabel()}
-        val undo=label("撤销",16,accentInk).apply{gravity=Gravity.CENTER}
+        val undo=label(tr("撤销"),16,accentInk).apply{gravity=Gravity.CENTER}
         val resultHint=label("",15,palette.muted).apply{pad(0,12);setLineSpacing(dp(3).toFloat(),1f)}
         fun refresh(){
             refreshCells.forEach{it()}
             val ids=draft.filter(String::isNotBlank)
-            hint.text="已选 ${ids.size} / 6   ·   长按拖动换位"
+            hint.text=tr("已选 {0} / 6   ·   长按拖动换位", ids.size)
             undo.visibility=if(history.isEmpty())View.GONE else View.VISIBLE
             resultHint.text=when {
-                editingStack&&ids.isEmpty()->"请至少保留一个应用。可点撤销恢复。"
+                editingStack&&ids.isEmpty()->tr("请至少保留一个应用。可点撤销恢复。")
                 editingStack&&ids.size==1&&ids.first() in members->
-                    "完成后，「${memberName(ids.first())}」将保留在原位，成为单独的磁贴。"
+                    tr("完成后，「{0}」将保留在原位，成为单独的磁贴。", memberName(ids.first()))
                 editingStack&&draft[0].isBlank()&&ids.size>1->
-                    "完成后，「${memberName(ids.first())}」将移到正面。也可以点正面另选应用。"
-                else->"点图标更换应用，点右上角 × 移除，点右下角齿轮单独设置。点「完成」保存布局。"
+                    tr("完成后，「{0}」将移到正面。也可以点正面另选应用。", memberName(ids.first()))
+                else->tr("点图标更换应用，点右上角 × 移除，点右下角齿轮单独设置。点「完成」保存布局。")
             }
             validate()
         }
@@ -166,9 +166,9 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
                     positionLabel.setTextColor(ink)
                     caption.setTextColor(ink)
                     val picture=style?.picture
-                    if(icon.tag!=picture){
+                    if(picture==null || icon.tag!=picture){
                         icon.tag=picture
-                        icon.background=null
+                        icon.background=style?.let{catalog.styledBackground(id,it)}
                         if(picture!=null)artwork.render(picture,dp(47),dp(47)){bitmap->
                             if(icon.tag==picture && bitmap!=null)icon.background=BitmapDrawable(resources,bitmap)
                         }
@@ -177,15 +177,15 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
                         icon.setImageResource(R.drawable.g_plus)
                         icon.setColorFilter(palette.foreground)
                     }else{
-                        icon.setImageDrawable(if(style?.showIcon==false && picture!=null)null else memberIcon(id))
+                        icon.setImageDrawable(if(style?.showIcon==false && (picture!=null || icon.background!=null))null else memberIcon(id))
                         icon.colorFilter=if(style?.darkIcon==true)darkIconFilter else null
                     }
-                    caption.text=if(empty)"选择应用" else style?.title.orEmpty().ifBlank{memberName(id)}
+                    caption.text=if(empty)tr("选择应用") else style?.title.orEmpty().ifBlank{memberName(id)}
                     cell.contentDescription="${slotLabels[i]}，${caption.text}"
                     remove.visibility=if(empty)View.GONE else View.VISIBLE
-                    remove.contentDescription="移除${slotNames[i]}的${caption.text}"
+                    remove.contentDescription=tr("移除{0}的{1}", slotNames[i], caption.text)
                     settings.visibility=if(empty)View.GONE else View.VISIBLE
-                    settings.contentDescription="设置${slotNames[i]}的${caption.text}"
+                    settings.contentDescription=tr("设置{0}的{1}", slotNames[i], caption.text)
                 }
                 // Same centers as the home editor: 6 dp inside the right edge,
                 // 9 dp from the top and bottom. Keep touch targets inside the card.
@@ -200,7 +200,7 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
             body.addView(strip,FILL,AUTO)
         }
         body.addView(resultHint)
-        body.addView(label("按住约 0.15 秒，等磁贴下沉再滑动。可以不松手连续转向，先横滑再竖滑，或先竖滑再横滑。上滑看下方，左滑看右侧。空位自动跳过。直接滑动仍可滚动桌面或查看所有应用。",15,palette.muted).apply{
+        body.addView(label(tr("按住约 0.15 秒，等磁贴下沉再滑动。可以不松手连续转向，先横滑再竖滑，或先竖滑再横滑。上滑看下方，左滑看右侧。空位自动跳过。直接滑动仍可滚动桌面或查看所有应用。"),15,palette.muted).apply{
             setLineSpacing(dp(3).toFloat(),1f)
         })
         page.refresh=::refresh
@@ -208,27 +208,34 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
     }else{
         val page=column().apply{setBackgroundColor(palette.background);pad(16,4)}
         page.addView(row().apply{
-            addView(symbol(R.drawable.g_back,"取消").apply{pad(8,8);press{closePage()}},dp(44),dp(48))
-            weight(label("磁贴文件夹",30).apply{pad(6,0);singleLineLabel()})
+            addView(symbol(R.drawable.g_back,tr("取消")).apply{pad(8,8);press{closePage()}},dp(44),dp(48))
+            weight(label(tr("磁贴文件夹"),30).apply{pad(6,0);singleLineLabel()})
             addView(done,dp(70),dp(48))
         },FILL,dp(66))
         page.addView(name,FILL,dp(56))
+        page.addView(label(tr("拖动排序"), 15, palette.muted).apply { pad(0, 5) }, FILL, AUTO)
         val count=label("",16,palette.muted)
-        val select=label("＋  选择应用",17,Color.WHITE).apply{gravity=Gravity.CENTER;setBackgroundColor(accent)}
+        val select=label(tr("＋  选择应用"),17,Color.WHITE).apply{gravity=Gravity.CENTER;setBackgroundColor(accent)}
         page.addView(row().apply{weight(count);addView(select,dp(130),dp(48))},FILL,dp(72))
         val list=ListView(this).apply{divider=null;itemsCanFocus=true}
+        val dragToken = Any()
+        var moving: String? = null
         val adapter=object:BaseAdapter(){
             override fun getCount()=draft.size
             override fun getItem(i:Int)=draft[i]
             override fun getItemId(i:Int)=i.toLong()
-            fun refresh(){notifyDataSetChanged();count.text="已选 ${draft.size} 个应用";validate()}
+            fun refresh(){notifyDataSetChanged();count.text=tr("已选 {0} 个应用", draft.size);validate()}
             override fun getView(i:Int,old:View?,parent:ViewGroup):View{
                 val id=getItem(i)
                 val app=memberName(id)
                 val r=row().apply{pad(0,5)}
-                r.addView(ImageView(this@groupEditor).apply{
-                    setBackgroundColor(accent);pad(4,4);setImageDrawable(memberIcon(id))
-                },dp(42),dp(42))
+                r.addView(AppIconView(this@groupEditor,dp(42)).apply{bindFace(id)},dp(42),dp(42))
+                r.setOnLongClickListener {
+                    moving = id
+                    val started = r.startDragAndDrop(null, View.DragShadowBuilder(r.getChildAt(0)), dragToken, 0)
+                    if (!started) moving = null
+                    started
+                }
                 r.weight(label(app,18).apply{singleLineLabel();pad(9,0)})
                 fun control(drawable:Int,desc:String,angle:Float,enabled:Boolean,click:()->Unit){
                     r.addView(symbol(drawable,"$desc$app").apply{
@@ -242,24 +249,59 @@ internal fun HomeActivity.groupEditor(stack:Boolean,old:Tile?,save:(String,List<
                     java.util.Collections.swap(draft,at,at+by)
                     refresh();list.smoothScrollToPosition(at+by)
                 }
-                control(R.drawable.g_chev,"上移",-90f,i>0){move(-1)}
-                control(R.drawable.g_chev,"下移",90f,i<draft.lastIndex){move(1)}
-                control(R.drawable.g_close,"移除",0f,true){draft.remove(id);refresh()}
+                control(R.drawable.g_chev,tr("上移"),-90f,i>0){move(-1)}
+                control(R.drawable.g_chev,tr("下移"),90f,i<draft.lastIndex){move(1)}
+                control(R.drawable.g_close,tr("移除"),0f,true){draft.remove(id);refresh()}
                 return r
             }
         }
-        val empty=label("至少选择两个应用。保存后，应用会从原位置移入。",16,palette.muted).apply{pad(0,12)}
+        val empty=label(tr("至少选择两个应用。保存后，应用会从原位置移入。"),16,palette.muted).apply{pad(0,12)}
         page.addView(empty)
         list.emptyView=empty
         list.adapter=adapter
+        // This list edits only the draft. Cancelling the editor cancels its moves.
+        var target: View? = null
+        list.setOnDragListener { _, event ->
+            if (event.localState !== dragToken) return@setOnDragListener false
+            val at = list.pointToPosition(event.x.toInt(), event.y.toInt())
+            when (event.action) {
+                DragEvent.ACTION_DRAG_LOCATION -> {
+                    target?.setBackgroundColor(Color.TRANSPARENT)
+                    target = list.getChildAt(at - list.firstVisiblePosition)
+                    target?.setBackgroundColor(palette.panel)
+                    if (event.y < dp(32)) list.scrollListBy(-dp(6))
+                    else if (event.y > list.height - dp(32)) list.scrollListBy(dp(6))
+                }
+                DragEvent.ACTION_DROP -> {
+                    val from = draft.indexOf(moving)
+                    if (from in draft.indices && at in draft.indices && from != at) {
+                        draft.add(at, draft.removeAt(from))
+                        adapter.refresh()
+                    }
+                }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                    target?.setBackgroundColor(Color.TRANSPARENT)
+                    target = null
+                    if (event.action == DragEvent.ACTION_DRAG_ENDED) moving = null
+                }
+            }
+            true
+        }
         page.addView(list,LinearLayout.LayoutParams(FILL,0,1f))
+        if (old?.folder == true && board.folder?.group == old) {
+            page.addView(label(tr("长按拖动排序，拖出文件夹可固定到开始屏幕。"), 14, palette.muted)
+                .apply { pad(0, 6) }, FILL, AUTO)
+            page.addView(label(tr("拆分到桌面"), 17, accentInk).apply {
+                press { splitFolder(old) }
+            }, FILL, dp(48))
+        }
         select.press{pickMembers(draft,null){adapter.refresh()}}
         adapter.refresh()
         showPage(page)
     }
 }
 
-private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed:()->Unit){
+internal fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed:()->Unit){
     hideKeyboard()
     val selected=draft.toMutableSet()
     // Offer one row per app. Keep the existing face (including live Metro icons)
@@ -279,7 +321,7 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
     val heading=label("",20)
     panel.addView(heading,FILL,dp(50))
     val search=EditText(this).apply{
-        hint="搜索应用";setTextColor(palette.foreground);setHintTextColor(palette.hint);textSize=17f
+        hint=tr("搜索应用");setTextColor(palette.foreground);setHintTextColor(palette.hint);textSize=17f
         setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_SEARCH
         setOnEditorActionListener{v,_,_->
             getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken,0)
@@ -288,7 +330,7 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
     }
     panel.addView(search,FILL,dp(52))
     val list=ListView(this).apply{divider=null}
-    val empty=label("没有匹配的应用",16,palette.muted).apply{pad(0,12)}
+    val empty=label(tr("没有匹配的应用"),16,palette.muted).apply{pad(0,12)}
     panel.addView(empty)
     list.emptyView=empty
     panel.addView(list,LinearLayout.LayoutParams(FILL,0,1f))
@@ -307,23 +349,23 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
             val id=getItem(i).id
             val r=old as? LinearLayout?:row().apply{
                 pad(0,5)
-                addView(ImageView(this@pickMembers).apply{pad(4,4);setBackgroundColor(accent)},dp(42),dp(42))
+                addView(AppIconView(this@pickMembers,dp(42)),dp(42),dp(42))
                 weight(column().apply{
                     pad(10,0)
                     addView(label("",17).apply{singleLineLabel()})
-                    addView(label("内置磁贴",12,palette.muted))
+                    addView(label(tr("内置磁贴"),12,palette.muted))
                 })
                 addView(label("",14,Color.WHITE).apply{gravity=Gravity.CENTER})
             }
-            (r.getChildAt(0) as ImageView).setImageDrawable(memberIcon(id))
+            (r.getChildAt(0) as AppIconView).bindFace(id)
             val captions=r.getChildAt(1) as LinearLayout
             (captions.getChildAt(0) as TextView).text=getItem(i).title
             val owner=board.owner(id)
             val location=when {
                 owner==null -> ""
-                owner.stack -> "已在聚合磁贴"
-                owner.folder -> "已在文件夹"
-                else -> "已在桌面"
+                owner.stack -> tr("已在聚合磁贴")
+                owner.folder -> tr("已在文件夹")
+                else -> tr("已在桌面")
             }
             (captions.getChildAt(1) as TextView).apply{
                 text=listOf(if(id in builtinMap)memberName(id) else "",location).filter{it.isNotBlank()}.joinToString(" · ")
@@ -338,13 +380,13 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
                 background=GradientDrawable().also{
                     if(checked)it.setColor(accent) else if(slot==null)it.setStroke(dp(2),palette.muted)
                 }
-                contentDescription=if(occupied>=0)text else if(checked)"已选择" else "未选择"
+                contentDescription=if(occupied>=0)text else if(checked)tr("已选择") else tr("未选择")
             }
             return r
         }
     }
     fun refresh(){
-        heading.text=if(slot==null)"已选 ${selected.size} 个应用" else "${slotNames[slot]}应用"
+        heading.text=if(slot==null)tr("已选 {0} 个应用", selected.size) else tr("{0}应用", slotNames[slot])
         adapter.notifyDataSetChanged()
     }
     list.adapter=adapter
@@ -356,13 +398,13 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
             refresh()
         }else{
             val occupied=position(id)
-            if(occupied>=0&&occupied!=slot)toast("该应用已用于${slotNames[occupied]}") else assign(id)
+            if(occupied>=0&&occupied!=slot)toast(tr("该应用已用于{0}", slotNames[occupied])) else assign(id)
         }
     }
     search.addTextChangedListener(object:TextWatcher{
         override fun afterTextChanged(s:Editable?){
             val q=s.toString().trim()
-            rows=all.filter{it.title.contains(q,true)||it.sort.contains(q,true)||it.pkg.contains(q,true)||(it.secondary&&"分身".contains(q))
+            rows=all.filter{it.title.contains(q,true)||it.sort.contains(q,true)||it.pkg.contains(q,true)||(it.secondary&&tr("分身").contains(q))
                 ||(it.id in builtinMap&&memberName(it.id).contains(q,true))}
             refresh();list.setSelection(0)
         }
@@ -370,11 +412,11 @@ private fun HomeActivity.pickMembers(draft:MutableList<String>,slot:Int?,changed
         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
     })
     panel.addView(row().apply{
-        weight(label("取消",17).apply{gravity=Gravity.CENTER;press{dialog.dismiss()}},dp(48))
-        if(slot==null)weight(label("确定",17,Color.WHITE).apply{
+        weight(label(tr("取消"),17).apply{gravity=Gravity.CENTER;press{dialog.dismiss()}},dp(48))
+        if(slot==null)weight(label(tr("确定"),17,Color.WHITE).apply{
             gravity=Gravity.CENTER;setBackgroundColor(accent);press{accept(selected.toList())}
         },dp(48))
-        else if(draft[slot].isNotBlank())weight(label("清空位置",17).apply{
+        else if(draft[slot].isNotBlank())weight(label(tr("清空位置"),17).apply{
             gravity=Gravity.CENTER;press{assign("")}
         },dp(48))
     },FILL,dp(60))

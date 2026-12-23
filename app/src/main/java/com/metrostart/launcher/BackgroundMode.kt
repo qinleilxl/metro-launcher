@@ -1,7 +1,8 @@
 package com.metrostart.launcher
 
-internal enum class BackgroundMode(val title: String) {
+internal enum class BackgroundMode(private val source: String) {
     SYSTEM("跟随系统"), LIGHT("纯白"), DARK("纯黑");
+    val title get() = tr(source)
 
     fun isLight(systemDark: Boolean): Boolean = when (this) {
         SYSTEM -> !systemDark

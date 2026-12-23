@@ -69,7 +69,9 @@ internal class Album(private val home:HomeActivity){
     fun close(){closed=true;pause();worker.shutdownNow();main.removeCallbacksAndMessages(null)}
     fun sync(){
         if(!resumed||closed)return
-        if(!auto||!access()||home.board.owner("photo")==null||home.faceStyle("photo").picture!=null){
+        if(!auto||!access()||home.board.owner("photo")==null||home.faceStyle("photo").let {
+                it.picture!=null || home.catalog.styledBackground("photo",it)!=null
+            }){
             if(observing||reading!=null||current!=null)stop()
             return
         }
@@ -161,44 +163,44 @@ internal class Album(private val home:HomeActivity){
     }
 
     fun status()=when{
-        auto&&!access()->"自动轮播 · 等待照片授权"
-        auto->"自动轮播 · "+(prefs.getString("album.label",null)?:"最近照片")+(if(limited())"（部分授权）" else "")
-        mode=="manual"&&prefs.getInt("photoCount",0)>0->"手选 ${prefs.getInt("photoCount",0)} 张"
-        else->"仅显示图标"
+        auto&&!access()->tr("自动轮播 · 等待照片授权")
+        auto->tr("自动轮播 · ")+(prefs.getString("album.label",null)?:tr("最近照片"))+(if(limited())tr("（部分授权）") else "")
+        mode=="manual"&&prefs.getInt("photoCount",0)>0->tr("手选 {0} 张", prefs.getInt("photoCount",0))
+        else->tr("仅显示图标")
     }
     fun options(){
         val names=ArrayList<String>()
         val actions=ArrayList<()->Unit>()
         fun add(title:String,block:()->Unit){names.add(title);actions.add(block)}
-        add("自动 · 最近照片"){authorize(742)}
-        add("自动 · 指定相册"){authorize(743)}
-        if(limited())add("调整允许访问的照片"){ask(744)}
-        add("手动选择照片"){home.pickPictures(false)}
+        add(tr("自动 · 最近照片")){authorize(742)}
+        add(tr("自动 · 指定相册")){authorize(743)}
+        if(limited())add(tr("调整允许访问的照片")){ask(744)}
+        add(tr("手动选择照片")){home.pickPictures(false)}
         if(prefs.getInt("photoCount",0)>0){
-            if(mode!="manual")add("使用已手选的照片"){activate("manual")}
-            add("清除手选副本"){deleteManual()}
+            if(mode!="manual")add(tr("使用已手选的照片")){activate("manual")}
+            add(tr("清除手选副本")){deleteManual()}
         }
-        add("关闭展示，只用图标"){activate("off")}
-        add("管理系统权限"){permissionPage()}
-        home.choose("照片磁贴\n${status()}",names){actions[it]()}
+        add(tr("关闭展示，只用图标")){activate("off")}
+        add(tr("管理系统权限")){permissionPage()}
+        home.choose(tr("照片磁贴\n{0}", status()),names){actions[it]()}
     }
     private fun deleteManual(){
-        AlertDialog.Builder(home).setTitle("删除手选照片的本机副本？")
-            .setMessage("手机相册里的原图会保留。")
-            .setNegativeButton("取消",null).setPositiveButton("删除副本"){_,_->
+        AlertDialog.Builder(home).setTitle(tr("删除手选照片的本机副本？"))
+            .setMessage(tr("手机相册里的原图会保留。"))
+            .setNegativeButton(tr("取消"),null).setPositiveButton(tr("删除副本")){_,_->
                 prefs.edit().remove("photoCount").apply()
                 for(i in 0..11){home.pictures.forget("local$i");File(home.filesDir,"local$i.jpg").delete()}
-                home.invalidateFaces();home.toast("已清除手选副本")
+                home.invalidateFaces();home.toast(tr("已清除手选副本"))
             }.show()
     }
     private fun permissionPage(){
         home.external(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",home.packageName,null)))
     }
     private fun authorize(request:Int){
-        val detail=if(request==742)"会显示最近加入本机相册的 30 张可访问图片，可能包括截图与下载图片。" else "从手机可访问的相册中选择一个，只显示该相册最近加入的 30 张照片。"
-        AlertDialog.Builder(home).setTitle("自动更新照片磁贴")
-            .setMessage(detail+"\n\n开启轮播后，通常每 12 秒换图。长图和宽图会平移展示，超长图会多停留一会儿。仅在桌面使用，不上传。只授权部分照片时，新增照片需要另行授权。")
-            .setNegativeButton("取消",null).setPositiveButton(if(access())"继续" else "申请权限"){_,_->
+        val detail=if(request==742)tr("会显示最近加入本机相册的 30 张可访问图片，可能包括截图与下载图片。") else tr("从手机可访问的相册中选择一个，只显示该相册最近加入的 30 张照片。")
+        AlertDialog.Builder(home).setTitle(tr("自动更新照片磁贴"))
+            .setMessage(detail+tr("\n\n开启轮播后，通常每 12 秒换图。长图和宽图会平移展示，超长图会多停留一会儿。仅在桌面使用，不上传。只授权部分照片时，新增照片需要另行授权。"))
+            .setNegativeButton(tr("取消"),null).setPositiveButton(if(access())tr("继续") else tr("申请权限")){_,_->
                 if(access())afterAccess(request)else ask(request)
             }.show()
     }
@@ -209,17 +211,17 @@ internal class Album(private val home:HomeActivity){
     fun permissionResult(code:Int){
         if(access())afterAccess(code)else{
             sync()
-            AlertDialog.Builder(home).setTitle("尚无照片访问权限")
-                .setMessage("原展示方式保留，也可以使用系统文件选择器手选照片。")
-                .setNegativeButton("取消",null).setNeutralButton("手选照片"){_,_->home.pickPictures(false)}
-                .setPositiveButton("系统权限"){_,_->permissionPage()}.show()
+            AlertDialog.Builder(home).setTitle(tr("尚无照片访问权限"))
+                .setMessage(tr("原展示方式保留，也可以使用系统文件选择器手选照片。"))
+                .setNegativeButton(tr("取消"),null).setNeutralButton(tr("手选照片")){_,_->home.pickPictures(false)}
+                .setPositiveButton(tr("系统权限")){_,_->permissionPage()}.show()
         }
     }
     private fun afterAccess(code:Int){
         when(code){
             742->activate("auto")
             743->home.window.decorView.post{if(!closed&&!home.isFinishing)listAlbums()}
-            744->{stop();sync();home.toast("已刷新照片访问范围")}
+            744->{stop();sync();home.toast(tr("已刷新照片访问范围"))}
         }
     }
     private fun listAlbums(){
@@ -243,9 +245,9 @@ internal class Album(private val home:HomeActivity){
                 if(listing!==job||job.isCanceled||closed||home.isFinishing||!access())return@post
                 listing=null
                 when{
-                    result==null->home.toast("无法读取系统相册")
-                    result.isEmpty()->home.toast("没有可访问的相册，请检查照片权限")
-                    else->home.choose("选择自动轮播相册",result.map{it.value}){index->
+                    result==null->home.toast(tr("无法读取系统相册"))
+                    result.isEmpty()->home.toast(tr("没有可访问的相册，请检查照片权限"))
+                    else->home.choose(tr("选择自动轮播相册"),result.map{it.value}){index->
                         val entry=result[index]
                         activate("auto",entry.key,entry.value.substringAfterLast('/'))
                     }

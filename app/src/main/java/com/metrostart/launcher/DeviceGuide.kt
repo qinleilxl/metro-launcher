@@ -2,9 +2,10 @@ package com.metrostart.launcher
 
 import java.util.Locale
 
-internal enum class DeviceFamily(val title: String) {
+internal enum class DeviceFamily(private val source: String) {
     XIAOMI("小米"), VIVO("vivo"), OPPO("OPPO"), ONEPLUS("一加"), REALME("真我"),
     HONOR("荣耀"), HUAWEI("华为"), SAMSUNG("三星"), GOOGLE("Google"), OTHER("Android");
+    val title get() = tr(source)
 
     companion object {
         fun detect(manufacturer: String, brand: String): DeviceFamily {

@@ -39,7 +39,8 @@ internal class TileFace(
     val home: HomeActivity,
     val tile: Tile,
     private val style: FaceStyle = home.faceStyle(tile.id),
-    private val previewOnly: Boolean = false
+    private val previewOnly: Boolean = false,
+    private val useWallpaper: Boolean = true
 ) : View(home) {
     val key=tile.id
     private val small=minOf(tile.cols,tile.rows)==1
@@ -57,6 +58,10 @@ internal class TileFace(
     private val messagePaint by lazy { TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } }
     private var bodyLayout: Pair<NoticePreview, StaticLayout>? = null
     private var backdrop: Bitmap? = null
+    private val adaptiveLayer = home.catalog.styledBackground(key, style)
+    private val hasCutout get() = useWallpaper && home.board.cutout != null
+    private val hasBackdrop get() = backdrop != null || adaptiveLayer != null
+    private val replacesArtwork = style.picture != null || adaptiveLayer != null
     private val imagePaint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
     private val icon: Drawable? = if (!style.showIcon) null else home.catalog.styledIcon(key, style)?.apply {
         if (style.darkIcon) mutate().colorFilter = darkIconFilter
@@ -124,15 +129,19 @@ internal class TileFace(
     private val pic get()=home.pictures
     private val prefs get()=home.prefs
     private val gradient=LinearGradient(0f,H*.42f,0f,H,0,0x99000000.toInt(),Shader.TileMode.CLAMP)
-    private val day by lazy{SimpleDateFormat("d",Locale.CHINA)}
-    private val weekday by lazy{SimpleDateFormat("EEEE",Locale.CHINA)}
-    private val date by lazy{SimpleDateFormat("M 月 d 日",Locale.CHINA)}
-    private val compactTime by lazy{ SimpleDateFormat(if(android.text.format.DateFormat.is24HourFormat(home))"HH:mm" else "h:mm",Locale.CHINA) }
+    private val day by lazy{SimpleDateFormat("d",I18n.locale)}
+    private val weekday by lazy{SimpleDateFormat("EEEE",I18n.locale)}
+    private val date by lazy{SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(I18n.locale,"MMMd"),I18n.locale)}
+    private val compactTime by lazy{ SimpleDateFormat(if(android.text.format.DateFormat.is24HourFormat(home))"HH:mm" else "h:mm",I18n.locale) }
     private fun time()=android.text.format.DateFormat.getTimeFormat(home).format(Date())
     private var frame=0
     init { contentDescription=label;cameraDistance=resources.displayMetrics.density*1400f }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        adaptiveLayer?.let {
+            val (x, y, side) = backgroundBounds(w, h)
+            it.setBounds(x, y, x + side, y + side)
+        }
         val picture = style.picture ?: return
         home.artwork.render(picture, w, h) { bitmap ->
             if (width == w && height == h) {
@@ -177,7 +186,7 @@ internal class TileFace(
     fun advancePreview(animate: Boolean): Boolean {
         if (animate && SystemClock.uptimeMillis() - lastAmbientFrame > 800L &&
             ((key == "weather" && home.weather.reading != null && prefs.getBoolean("weatherMotion",true)) ||
-                (style.picture == null && player?.let { it.playing && it.track.art != null } == true && prefs.getBoolean("musicMotion",true))) &&
+                (!replacesArtwork && player?.let { it.playing && it.track.art != null } == true && prefs.getBoolean("musicMotion",true))) &&
             moving()) invalidate()
         if (preview() == null) {
             if (cycle.showing || slideStarted != 0L) invalidate()
@@ -204,7 +213,7 @@ internal class TileFace(
     }
 
     fun pulse() {
-        if (style.picture != null) return
+        if (replacesArtwork) return
         if (!moving() || width <= 0) return
         if (key == "people" && style.peopleMotion && (!small || home.deviceData.avatars.size > 1)) {
             val duration = if (style.liveStyle == "flip") home.liveMotionDuration(PeopleGrid.FLIP_MS) else liveDuration()
@@ -247,7 +256,7 @@ internal class TileFace(
     private fun Canvas.txt(value:String,x:Float,baseline:Float,size:Float,max:Float=W-16f,thin:Boolean=false,right:Boolean=false,shade:Boolean=false,color:Int=Color.WHITE){
         paint.shader=null;paint.color=color;paint.textSize=size;paint.typeface=if(thin)light else Typeface.DEFAULT
         paint.textAlign=if(right)Paint.Align.RIGHT else Paint.Align.LEFT
-        if(shade||backdrop!=null||home.board.cutout!=null && (key!="people" || style.peopleShade))paint.setShadowLayer(2.8f,0f,1f,0x88000000.toInt()) else paint.clearShadowLayer()
+        if(shade||hasBackdrop||hasCutout && (key!="people" || style.peopleShade))paint.setShadowLayer(2.8f,0f,1f,0x88000000.toInt()) else paint.clearShadowLayer()
         val s=TextUtils.ellipsize(value,paint,max,TextUtils.TruncateAt.END).toString()
         drawText(s,x,baseline,paint);paint.clearShadowLayer()
     }
@@ -357,17 +366,17 @@ internal class TileFace(
         val title=session.track.title
         val artist=session.track.artist
         val art=session.track.art
-        if(art!=null && backdrop==null){
+        if(art!=null && !replacesArtwork){
             cover(art,session.playing)
             drawColor(0x85000000.toInt())
             fade()
-        }else if(home.board.cutout!=null && backdrop==null)drawColor(0x44000000)
+        }else if(hasCutout && !hasBackdrop)drawColor(0x44000000)
         val start=if(row.strip)row.left else W
         if(title!=null&&start>=90){
             val room=start-16f-if(hasBadge&&!row.strip)16f else 0f
             val top=if(row.strip)22f else if(wide)25f else 23f
             txt(title,8f,top,if(wide&&!row.strip)20f else 16.5f,room,shade=true)
-            txt(artist?:if(session.playing)"正在播放" else "已暂停",8f,top+18f,13f,start-16f,shade=true)
+            txt(artist?:if(session.playing)tr("正在播放") else tr("已暂停"),8f,top+18f,13f,start-16f,shade=true)
         }else{
             val side=if(row.strip)28f else if(H>=180)48f else 34f
             val center=if(row.strip)H/2 else (row.y-row.radius)/2
@@ -376,8 +385,7 @@ internal class TileFace(
         bar.draw(this,session)
     }
 
-    // On the board the holder owns the whole gesture. Inside an open folder the GridView
-    // delegates the button area here, with its usual scrolling and cell click elsewhere.
+    // The board holder owns its gesture. Inline folders delegate music controls here.
     private var folderPress:MusicControls.Press?=null
     private var startX=0f
     private var startY=0f
@@ -406,7 +414,13 @@ internal class TileFace(
         (!previewOnly && buttons?.perform(action)==true) || super.performAccessibilityAction(action,args)
 
     override fun onDraw(c:Canvas){
-        c.drawColor(home.faceColor(key,style))
+        c.drawColor(home.faceColor(key,style,useWallpaper))
+        adaptiveLayer?.let {
+            c.save()
+            c.clipRect(0, 0, width, height)
+            it.draw(c)
+            c.restore()
+        }
         backdrop?.let { image ->
             visible.set(0,0,width,height)
             c.drawBitmap(image,null,visible,imagePaint)
@@ -451,7 +465,7 @@ internal class TileFace(
         val bottom = footer - iconSize / 2 - 4f
         val title = notice.title.takeUnless { it == label }.orEmpty()
         val top = if (title.isEmpty()) inset else if (roomy) 45f else 33f
-        val wallpaper = home.board.cutout != null || backdrop != null
+        val wallpaper = hasCutout || hasBackdrop
         if (wallpaper) c.drawColor(0x54000000)
         if (title.isNotEmpty()) c.txt(title, inset, top - 9f, if (roomy) 23f else if (wide) 20f else 18f, textWidth.toFloat())
         val text = messagePaint.apply {
@@ -485,11 +499,11 @@ internal class TileFace(
             val data = service.reading
             if (data != null) {
                 val weatherMotion = prefs.getBoolean("weatherMotion",true) && moving() && !service.stale(data)
-                weatherFace.draw(c, data, service.stale(data), home.board.cutout != null || backdrop != null, weatherMotion)
+                weatherFace.draw(c, data, service.stale(data), hasCutout || hasBackdrop, weatherMotion)
                 if (weatherMotion && weatherFace.animated) ambientFrame(90)
             } else {
                 c.symbol()
-                if (!small) c.txt(if (service.refreshing) "正在更新" else "天气暂不可用", 8f, H - 8f, 14f)
+                if (!small) c.txt(if (service.refreshing) tr("正在更新") else tr("天气暂不可用"), 8f, H - 8f, 14f)
             }
             return
         }
@@ -505,13 +519,13 @@ internal class TileFace(
             c.symbol(count)
             usedCount=count>0
             if(!small&&count>0)caption=when{
-                badge.label=="未接来电"->"未接来电"
-                label==badge.label -> label
-                else -> "$label · ${badge.label}"
+                badge.missed>0->tr("未接来电")
+                label==tr(badge.label) -> label
+                else -> "$label · ${tr(badge.label)}"
             }
         }
         when{
-            style.picture!=null && (key=="photo" || key=="people") -> regular()
+            replacesArtwork && (key=="photo" || key=="people") -> regular()
             key=="photo" -> {
                 val image = photo()
                 if (image == null) {
@@ -530,28 +544,28 @@ internal class TileFace(
                     }
                 } else {
                     c.fit(pct,W/2,H/2+9f,43f,W-14)
-                    if(home.charging)caption="电池 · 充电中"
+                    if(home.charging)caption=tr("电池 · 充电中")
                 }
             }
             key=="clock" -> {
                 if(small)c.fit(compactTime.format(Date()),W/2,H/2+6f,19f,W-6)
                 else{
                     c.fit(time(),W/2,H/2+7f,if(wide)50f else 34f,W-14)
-                    if(alarm!=null)caption="闹钟 $alarm"
+                    if(alarm!=null)caption=tr("闹钟 {0}", alarm)
                 }
             }
             small&&key=="calendar" -> c.fit(day.format(Date()),W/2,H/2+11f,34f,W-8)
             bar!=null && session!=null -> {
                 c.music(bar,session,count>0)
                 if(session.track.artist!=null)
-                    caption=label+if(session.playing)" · 播放中" else " · 已暂停"
+                    caption=label+if(session.playing)tr(" · 播放中") else tr(" · 已暂停")
             }
             key=="people" -> {
                 val data = home.deviceData.avatars
                 if (data.size == 0 && (small || !style.showLabel)) regular() else {
                     val showLabel = !small && style.showLabel
                     if (people.draw(c, data, SystemClock.uptimeMillis(), style.liveStyle,
-                            style.peopleMotion && moving(), showLabel, Color.alpha(home.faceColor(key, style)),
+                            style.peopleMotion && moving(), showLabel, Color.alpha(home.faceColor(key, style, useWallpaper)),
                             width / (W * resources.displayMetrics.density))) postInvalidateOnAnimation()
                     if (style.peopleShade && showLabel) {
                         paint.alpha = 255
@@ -575,9 +589,9 @@ internal class TileFace(
                 }
             }
             song!=null -> {
-                if(backdrop==null)session.track.art?.let{c.cover(it,session.playing);c.fade()}
+                if(!replacesArtwork)session.track.art?.let{c.cover(it,session.playing);c.fade()}
                 c.symbol()
-                caption=(if(session.playing)"播放中 · " else "已暂停 · ")+song
+                caption=(if(session.playing)tr("播放中 · ") else tr("已暂停 · "))+song
             }
             key=="note"&&!prefs.getString("note","").isNullOrBlank() -> {
                 val text=prefs.getString("note","").orEmpty().trim()
@@ -585,10 +599,10 @@ internal class TileFace(
             }
             key=="files" && home.freeSpace!=null && count==0 -> {
                 c.fit(home.freeSpace.orEmpty(),W/2,H/2+7f,if(wide)44f else 31f,W-16)
-                caption="可用空间"
+                caption=tr("可用空间")
             }
             key=="settings" && home.ringMode!=null && count==0 -> {
-                c.symbol();caption=style.title.ifBlank { "设置 · ${home.ringMode}" }
+                c.symbol();caption=style.title.ifBlank { tr("设置 · {0}", home.ringMode) }
             }
             else->regular()
         }

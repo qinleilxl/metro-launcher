@@ -14,9 +14,9 @@ import android.widget.*
 private typealias WidgetGroup = WidgetIndex.Group<AppWidgetProviderInfo>
 
 internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWidgetProviderInfo) -> Unit) {
-    private val page = MetroPanel(a, "添加小组件")
-    private val field = a.searchField("搜索应用或小组件")
-    private val summary = a.label("正在读取小组件…", 15, a.accentInk)
+    private val page = MetroPanel(a, tr("添加小组件"))
+    private val field = a.searchField(tr("搜索应用或小组件"))
+    private val summary = a.label(tr("正在读取小组件…"), 15, a.accentInk)
     private val list = ExpandableListView(a)
     private val pm = a.packageManager
     private val sizes = mutableMapOf<AppWidgetProviderInfo, String>()
@@ -50,7 +50,7 @@ internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWi
             }.getOrNull()
             a.runOnUiThread {
                 if (!page.isAttachedToWindow) return@runOnUiThread
-                if (index == null) summary.text = "暂时无法读取小组件，请稍后重试"
+                if (index == null) summary.text = tr("暂时无法读取小组件，请稍后重试")
                 else display(index)
             }
         }
@@ -59,7 +59,7 @@ internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWi
     private fun display(index: WidgetIndex<AppWidgetProviderInfo>) {
         val all = index.find("")
         if (all.isEmpty()) {
-            summary.text = "没有可添加的桌面小组件"
+            summary.text = tr("没有可添加的桌面小组件")
             return
         }
         // Search expands its own results without disturbing the browsing position.
@@ -75,8 +75,8 @@ internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWi
             }
             searching = query.isNotEmpty()
             val groups = index.find(query)
-            summary.text = if (groups.isEmpty()) "没有匹配的小组件，试试其他名称"
-                else "${groups.size} 个应用  ·  ${groups.sumOf { it.items.size }} 个小组件"
+            summary.text = if (groups.isEmpty()) tr("没有匹配的小组件，试试其他名称")
+                else tr("{0} 个应用  ·  {1} 个小组件", groups.size, groups.sumOf { it.items.size })
             list.setAdapter(Choices(groups))
             if (searching) groups.indices.forEach { list.expandGroup(it) }
             else {
@@ -102,7 +102,7 @@ internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWi
             val app = getGroup(group)
             return (recycled as? Header ?: Header()).apply {
                 name.text = app.title
-                count.text = "${app.items.size} 个"
+                count.text = tr("{0} 个", app.items.size)
                 arrow.rotation = if (open) 90f else 0f
                 image(icon, app.pkg, 40) { pm.getApplicationIcon(app.pkg) }
             }

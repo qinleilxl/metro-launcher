@@ -27,26 +27,26 @@ internal fun HomeActivity.showGestureDialog(dialog: AlertDialog, onDismiss: () -
 }
 
 internal fun HomeActivity.gestureStatus(): String = when {
-    NavigationBar(this).pending() && !MetroGestures.running -> "请先恢复三键导航"
-    compatibleOS && !useGestures -> "系统导航与兼容手势"
-    !useGestures -> "已关闭 · 使用系统导航"
-    !MetroGestures.connected -> "等待开启「Metro 手势」无障碍服务"
-    !MetroGestures.running -> "边缘手势未就绪 · 请保留三键"
-    NavigationBar(this).pending() -> "已开启 · 正在管理三键导航"
-    else -> "已开启 · 边缘滑动"
+    NavigationBar(this).pending() && !MetroGestures.running -> tr("请先恢复三键导航")
+    compatibleOS && !useGestures -> tr("系统导航与兼容手势")
+    !useGestures -> tr("已关闭 · 使用系统导航")
+    !MetroGestures.connected -> tr("等待开启「Metro 手势」无障碍服务")
+    !MetroGestures.running -> tr("边缘手势未就绪 · 请保留三键")
+    NavigationBar(this).pending() -> tr("已开启 · 正在管理三键导航")
+    else -> tr("已开启 · 边缘滑动")
 }
 
 private fun HomeActivity.addRestoreTile() {
-    fun manual() = toast("下拉控制中心，编辑快捷开关，添加「恢复导航栏」")
+    fun manual() = toast(tr("下拉控制中心，编辑快捷开关，添加「恢复导航栏」"))
     if (Build.VERSION.SDK_INT < 33) return manual()
     runCatching {
         getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, RestoreNavigationTile::class.java), getString(R.string.restore_nav),
+            ComponentName(this, RestoreNavigationTile::class.java), tr(getString(R.string.restore_nav)),
             Icon.createWithResource(this, R.drawable.g_reset), mainExecutor
         ) {
             when (it) {
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> toast("「恢复导航栏」已添加")
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> toast(tr("「恢复导航栏」已添加"))
                 else -> manual()
             }
         }
@@ -57,7 +57,7 @@ internal fun HomeActivity.gestureSettings() {
     val bar = NavigationBar(this)
     val panel = column().apply { setBackgroundColor(palette.panel); pad(20, 10) }
     val scroll = ScrollView(this).apply { addView(panel) }
-    val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("关闭", null).create()
+    val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton(tr("完成"), null).create()
     fun note(s: String) = label(s, 15, palette.muted).apply {
         setLineSpacing(dp(3).toFloat(), 1f)
         pad(0, 6)
@@ -73,9 +73,9 @@ internal fun HomeActivity.gestureSettings() {
             panel.addView(this, FILL, AUTO)
         }
 
-    panel.addView(settingsHeading("手势兼容模式", ::gestureHelp), FILL, AUTO)
+    panel.addView(settingsHeading(tr("手势兼容模式"), ::gestureHelp), FILL, AUTO)
     val enabled = Switch(this).apply {
-        text = "启用边缘手势"
+        text = tr("启用边缘手势")
         textSize = 19f
         setTextColor(palette.foreground)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
@@ -84,16 +84,16 @@ internal fun HomeActivity.gestureSettings() {
     }
     panel.addView(enabled, FILL, dp(48))
     val status = note("").apply { setTextColor(accentInk) }
-    val authorize = button("开启「Metro 手势」无障碍服务  ›") {
+    val authorize = button(tr("开启「Metro 手势」无障碍服务  ›")) {
         external(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
-    val rescue = button("紧急恢复导航栏", true) {
+    val rescue = button(tr("紧急恢复导航栏"), true) {
         if (!emergencyRestore()) external(navigationSettings())
     }
-    val addTile = button("添加恢复开关到控制中心  ›") { addRestoreTile() }
-    val systemMode = button("打开系统导航方式  ›") {
+    val addTile = button(tr("添加恢复开关到控制中心  ›")) { addRestoreTile() }
+    val systemMode = button(tr("打开系统导航方式  ›")) {
         when {
-            bar.pending() -> toast("请先恢复三键导航")
+            bar.pending() -> toast(tr("请先恢复三键导航"))
             compatibleOS && homeStatus().selected && !NavigationAccess.busy -> {
                 dialog.dismiss()
                 openSystemGestures()
@@ -121,10 +121,10 @@ internal fun HomeActivity.gestureSettings() {
                 if (dialog.isShowing && !isFinishing && !isDestroyed) {
                     refreshNavigation()
                     when {
-                        !focused() -> toast(failure ?: "权限已更新，请返回手势设置查看")
+                        !focused() -> toast(failure ?: tr("权限已更新，请返回手势设置查看"))
                         failure != null -> shizukuHelp(shizukuState(), failure)
                         enabledGrant -> startNavigationTrial(bar)
-                        else -> toast("已撤销修改安全设置权限，基础手势仍可使用")
+                        else -> toast(tr("已撤销修改安全设置权限，基础手势仍可使用"))
                     }
                 }
             }.also { it.start(grant) }
@@ -136,14 +136,14 @@ internal fun HomeActivity.gestureSettings() {
             val option = NavigationOption.select(state, hasNavGrant, bar.pending(), NavigationAccess.busy)
             when {
                 // A tap on "打开 Shizuku" must never turn into a grant if the service just connected.
-                option != displayed -> toast("导航状态已更新，请重新选择")
-                option == NavigationOption.WAIT -> toast("正在处理授权，请稍候")
-                option == NavigationOption.RESTORE -> if (bar.restore()) toast("已恢复三键导航") else external(navigationSettings())
+                option != displayed -> toast(tr("导航状态已更新，请重新选择"))
+                option == NavigationOption.WAIT -> toast(tr("正在处理授权，请稍候"))
+                option == NavigationOption.RESTORE -> if (bar.restore()) toast(tr("已恢复三键导航")) else external(navigationSettings())
                 option != NavigationOption.TRIAL && option != NavigationOption.GRANT -> shizukuHelp(state)
-                !MetroGestures.running -> toast("请先开启边缘手势")
-                !homeStatus().selected -> toast("请先将 Metro 设为默认桌面")
+                !MetroGestures.running -> toast(tr("请先开启边缘手势"))
+                !homeStatus().selected -> toast(tr("请先将 Metro 设为默认桌面"))
                 bar.read() != BarTransaction.BUTTONS -> {
-                    toast("请先在系统设置选择三键导航")
+                    toast(tr("请先在系统设置选择三键导航"))
                     external(navigationSettings())
                 }
                 option == NavigationOption.TRIAL -> hideNavigation(bar)
@@ -151,14 +151,14 @@ internal fun HomeActivity.gestureSettings() {
             }
             refreshNavigation()
         }
-        val revoke = button("撤销导航授权  ›") {
+        val revoke = button(tr("撤销导航授权  ›")) {
             if (NavigationAccess.busy) return@button
-            showGestureDialog(AlertDialog.Builder(this).setTitle("撤销导航授权？")
-                .setMessage("先恢复三键，再通过 Shizuku 撤销 Metro 的「修改安全设置」权限。基础手势可以继续使用。\n\n如需同时取消 Shizuku 访问，请在撤销成功后到 Shizuku 的「已授权的应用」中关闭 Metro Launcher。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("恢复并撤销") { _, _ ->
+            showGestureDialog(AlertDialog.Builder(this).setTitle(tr("撤销导航授权？"))
+                .setMessage(tr("先恢复三键，再通过 Shizuku 撤销 Metro 的「修改安全设置」权限。基础手势可以继续使用。\n\n如需同时取消 Shizuku 访问，请在撤销成功后到 Shizuku 的「已授权的应用」中关闭 Metro Launcher。"))
+                .setNegativeButton(tr("取消"), null)
+                .setPositiveButton(tr("恢复并撤销")) { _, _ ->
                     if (bar.restore() && bar.readyToRevoke()) request(false)
-                    else toast("未确认三键已恢复，已保留权限。请先在系统设置中选择三键导航")
+                    else toast(tr("未确认三键已恢复，已保留权限。请先在系统设置中选择三键导航"))
                 }.create())
         }
         refreshNavigation = refreshPanel@ {
@@ -175,26 +175,26 @@ internal fun HomeActivity.gestureSettings() {
             if (!showAccess) return@refreshPanel
             val state = shizukuState()
             navStatus.text = when {
-                granted -> "已获导航授权 · ${state.caption}"
-                state == ShizukuState.ALLOWED -> "未获导航授权 · ${state.caption}"
+                granted -> tr("已获导航授权 · {0}", state.caption)
+                state == ShizukuState.ALLOWED -> tr("未获导航授权 · {0}", state.caption)
                 else -> state.caption
             }
             explanation.text = when {
-                granted -> "隐藏和恢复无需保持 Shizuku 运行。强停 Metro 前请先恢复三键。"
-                state == ShizukuState.ABSENT -> "仅在需要隐藏三键时安装 Shizuku。保留三键也可以使用边缘手势。"
-                state == ShizukuState.STOPPED -> "请在 Shizuku 中通过无线调试启动服务，再回到这里授权。"
-                state == ShizukuState.OLD -> "需要 Shizuku 13 或更新版本。"
-                else -> "隐藏三键需授予「修改安全设置」权限。权限范围较大，Metro 仅用于导航。先确认手势可用并添加恢复开关。15 秒内未确认将恢复三键。"
+                granted -> tr("隐藏和恢复无需保持 Shizuku 运行。强停 Metro 前请先恢复三键。")
+                state == ShizukuState.ABSENT -> tr("仅在需要隐藏三键时安装 Shizuku。保留三键也可以使用边缘手势。")
+                state == ShizukuState.STOPPED -> tr("请在 Shizuku 中通过无线调试启动服务，再回到这里授权。")
+                state == ShizukuState.OLD -> tr("需要 Shizuku 13 或更新版本。")
+                else -> tr("隐藏三键需授予「修改安全设置」权限。权限范围较大，Metro 仅用于导航。先确认手势可用并添加恢复开关。15 秒内未确认将恢复三键。")
             }
             displayed = NavigationOption.select(state, granted, bar.pending(), busy)
             hide.text = displayed.label
         }
     }
     val tuning = column()
-    val expand = button("调整触控范围和灵敏度  ﹢") {}
+    val expand = button(tr("调整触控范围和灵敏度  ﹢")) {}
     fun setExpanded(open: Boolean) {
         tuning.visibility = if (open) View.VISIBLE else View.GONE
-        expand.text = if (open) "收起手势调整  −" else "调整触控范围和灵敏度  ﹢"
+        expand.text = if (open) tr("收起手势调整  −") else tr("调整触控范围和灵敏度  ﹢")
         if (open) scroll.post {
             if (tuning.visibility == View.VISIBLE) scroll.smoothScrollTo(0, panel.height)
         }
@@ -224,15 +224,15 @@ internal fun HomeActivity.gestureSettings() {
         })
         tuning.addView(barView, FILL, dp(46))
     }
-    slider("边缘宽度", "edge", 5, 20, 10, "dp")
-    slider("触发距离", "distance", 28, 92, 48, "dp")
-    slider("上滑停留时间", "hold", 200, 750, 350, "毫秒", 50)
+    slider(tr("边缘宽度"), "edge", 5, 20, 10, "dp")
+    slider(tr("触发距离"), "distance", 28, 92, 48, "dp")
+    slider(tr("上滑停留时间"), "hold", 200, 750, 350, tr("毫秒"), 50)
 
     fun refresh() {
         val on = useGestures
         val pending = bar.pending()
         enabled.isChecked = on
-        status.text = if (!on && !pending) "已关闭 · 使用系统导航" else gestureStatus()
+        status.text = if (!on && !pending) tr("已关闭 · 使用系统导航") else gestureStatus()
         rescue.visibility = if (on || pending) View.VISIBLE else View.GONE
         addTile.visibility = if (on) View.VISIBLE else View.GONE
         systemMode.visibility = if (on && !pending && !NavigationAccess.busy) View.VISIBLE else View.GONE
@@ -247,15 +247,15 @@ internal fun HomeActivity.gestureSettings() {
             gesturePrefs.edit().putBoolean("enabled", true).apply()
             MetroGestures.refresh()
             if (!MetroGestures.connected) {
-                showGestureDialog(AlertDialog.Builder(this).setTitle("允许跨应用使用手势？")
-                    .setMessage("请在系统无障碍设置中开启「Metro 手势」。它只接收屏幕边缘的滑动，调用返回、主页和最近任务。不会读取页面、截屏、模拟点击或上传手势。触控区可能影响边缘按钮，可调整宽度或随时关闭。")
-                    .setPositiveButton("前往设置") { _, _ -> external(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                    .setNegativeButton("暂不开启") { _, _ -> MetroGestures.stop(this); refresh() }
+                showGestureDialog(AlertDialog.Builder(this).setTitle(tr("允许跨应用使用手势？"))
+                    .setMessage(tr("请在系统无障碍设置中开启「Metro 手势」。它只接收屏幕边缘的滑动，调用返回、主页和最近任务。不会读取页面、截屏、模拟点击或上传手势。触控区可能影响边缘按钮，可调整宽度或随时关闭。"))
+                    .setPositiveButton(tr("前往设置")) { _, _ -> external(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    .setNegativeButton(tr("暂不开启")) { _, _ -> MetroGestures.stop(this); refresh() }
                     .setOnCancelListener { MetroGestures.stop(this); refresh() }.create())
             }
         } else {
             if (restoreBeforeStopping()) MetroGestures.stop(this) else {
-                toast("请先在系统设置恢复三键，再关闭手势")
+                toast(tr("请先在系统设置恢复三键，再关闭手势"))
                 external(navigationSettings())
             }
         }
@@ -284,56 +284,56 @@ private fun HomeActivity.readyToHide(bar: NavigationBar) =
 
 private fun HomeActivity.shizukuHelp(state: ShizukuState, error: String? = null) {
     val download = state == ShizukuState.ABSENT || state == ShizukuState.OLD
-    val message = error ?: if (download) "请从官网安装 Shizuku 13 或更新版本。安装后通过无线调试启动，回到这里点「Shizuku 一键授权并隐藏三键」。"
-        else "请在 Shizuku 中选择「通过无线调试启动」，按提示配对并启动，显示正在运行后回到这里。小米若限制授权，请检查「USB 调试（安全设置）」。"
-    showGestureDialog(AlertDialog.Builder(this).setTitle(if (error == null) state.caption else "未完成导航授权")
+    val message = error ?: if (download) tr("请从官网安装 Shizuku 13 或更新版本。安装后通过无线调试启动，回到这里点「Shizuku 一键授权并隐藏三键」。")
+        else tr("请在 Shizuku 中选择「通过无线调试启动」，按提示配对并启动，显示正在运行后回到这里。小米若限制授权，请检查「USB 调试（安全设置）」。")
+    showGestureDialog(AlertDialog.Builder(this).setTitle(if (error == null) state.caption else tr("未完成导航授权"))
         .setMessage(message)
-        .setPositiveButton(if (download) "打开官网" else "打开 Shizuku") { _, _ ->
+        .setPositiveButton(if (download) tr("打开官网") else tr("打开 Shizuku")) { _, _ ->
             val target = if (download) null else packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
             external(target ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/zh-hans/download/")))
-        }.setNegativeButton("取消", null).create())
+        }.setNegativeButton(tr("取消"), null).create())
 }
 
 private fun HomeActivity.hideNavigation(bar: NavigationBar) {
-    showGestureDialog(AlertDialog.Builder(this).setTitle("隐藏三键导航栏？")
-        .setMessage("请先确认手势可用，并在控制中心添加「恢复导航栏」。15 秒内未确认将自动恢复。\n\n强行停止 Metro 可能导致无法导航，请先恢复三键。")
-        .setNegativeButton("取消", null)
-        .setPositiveButton("隐藏三键") { _, _ -> startNavigationTrial(bar) }.create())
+    showGestureDialog(AlertDialog.Builder(this).setTitle(tr("隐藏三键导航栏？"))
+        .setMessage(tr("请先确认手势可用，并在控制中心添加「恢复导航栏」。15 秒内未确认将自动恢复。\n\n强行停止 Metro 可能导致无法导航，请先恢复三键。"))
+        .setNegativeButton(tr("取消"), null)
+        .setPositiveButton(tr("隐藏三键")) { _, _ -> startNavigationTrial(bar) }.create())
 }
 
 private fun HomeActivity.startNavigationTrial(bar: NavigationBar) {
     if (NavigationAccess.busy || !hasNavGrant || !readyToHide(bar)) {
-        toast("未隐藏三键，请检查默认桌面、手势和导航授权")
+        toast(tr("未隐藏三键，请检查默认桌面、手势和导航授权"))
         return
     }
     if (bar.hide()) confirmNavigation(bar)
     else if (bar.pending()) {
-        toast("未完全恢复，请手动选择三键导航")
+        toast(tr("未完全恢复，请手动选择三键导航"))
         external(navigationSettings())
-    } else toast("系统未接受隐藏请求，已保留三键")
+    } else toast(tr("系统未接受隐藏请求，已保留三键"))
 }
 
 private fun HomeActivity.confirmNavigation(bar: NavigationBar) {
     var keep = false
-    val prompt = AlertDialog.Builder(this).setTitle("手势可以正常使用吗？")
-        .setMessage("15 秒后自动恢复三键")
-        .setNegativeButton("立即恢复", null)
-        .setPositiveButton("保留隐藏") { _, _ ->
+    val prompt = AlertDialog.Builder(this).setTitle(tr("手势可以正常使用吗？"))
+        .setMessage(tr("15 秒后自动恢复三键"))
+        .setNegativeButton(tr("立即恢复"), null)
+        .setPositiveButton(tr("保留隐藏")) { _, _ ->
             keep = hasNavGrant && useGestures && MetroGestures.running && bar.pending() &&
                 bar.read() == BarTransaction.HIDDEN && homeStatus().selected
-            if (!keep) toast("未确认手势或默认桌面状态，将恢复三键")
+            if (!keep) toast(tr("未确认手势或默认桌面状态，将恢复三键"))
         }.create()
     val timer = object : CountDownTimer(15000, 1000) {
         override fun onTick(ms: Long) {
             if (!bar.pending() || !MetroGestures.running || bar.read() != BarTransaction.HIDDEN) prompt.dismiss()
-            else prompt.setMessage("${(ms + 999) / 1000} 秒后自动恢复三键。确认手势可用后再保留隐藏。")
+            else prompt.setMessage(tr("{0} 秒后自动恢复三键。确认手势可用后再保留隐藏。", (ms + 999) / 1000))
         }
         override fun onFinish() { prompt.dismiss() }
     }
     showGestureDialog(prompt) {
         timer.cancel()
         if (!keep && !bar.restore()) {
-            toast("自动恢复未完成，请在系统设置选择三键导航")
+            toast(tr("自动恢复未完成，请在系统设置选择三键导航"))
             if (!isFinishing && !isDestroyed) external(navigationSettings())
         }
     }

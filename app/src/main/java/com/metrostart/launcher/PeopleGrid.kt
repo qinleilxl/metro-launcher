@@ -2,7 +2,7 @@ package com.metrostart.launcher
 
 import kotlin.random.Random
 
-internal const val MAX_PEOPLE = 12
+internal const val MAX_PEOPLE = 200
 
 /** Keep only a letter, never a whole display name or a numeric contact label. */
 internal fun contactInitial(name: String?): String? {

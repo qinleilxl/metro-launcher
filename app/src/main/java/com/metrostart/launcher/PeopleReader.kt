@@ -129,7 +129,8 @@ internal class PeopleReader(private val resolver: ContentResolver, private val s
         if (edge !in 1..65536) return null
         opts.inJustDecodeBounds = false
         opts.inSampleSize = 1
-        while (edge / opts.inSampleSize > 512) opts.inSampleSize *= 2
+        // Keep 200 square ARGB thumbnails within about 50 MiB per refresh.
+        while (edge > 256 * opts.inSampleSize) opts.inSampleSize *= 2
         signal.throwIfCanceled()
         return open()?.use { BitmapFactory.decodeStream(it, null, opts) }
     }

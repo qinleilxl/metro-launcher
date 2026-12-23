@@ -31,9 +31,9 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
     private val list=ListView(home)
     private val empty=home.label("",18,home.palette.muted).apply { pad(8,26) }
     private val tools=home.row()
-    private val checkAll=home.label("全选",16)
+    private val checkAll=home.label(tr("全选"),16)
     private val submit=home.label("",16)
-    private val uninstall=home.label("卸载",16)
+    private val uninstall=home.label(tr("卸载"),16)
     private var arrow:ImageView?=null
     private var pageFraction=0f
     private var expandedAdded=false
@@ -44,6 +44,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         private set
     private val selected=linkedSetOf<String>()
     private var fixed=setOf<String>()
+    private var faceIds=emptyMap<String,String>()
     private var selectedKeys=setOf<String>()
     private val sections=linkedMapOf<String,Int>()
     private var beforeSearch:Position?=null
@@ -82,24 +83,23 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                 pad(0,5)
                 if(item.letter)addView(home.label("",25).apply{gravity=Gravity.CENTER},home.dp(43),home.dp(43))
                 else {
-                    addView(ImageView(home).apply{pad(4,4)},home.dp(43),home.dp(43))
+                    addView(AppIconView(home),home.dp(43),home.dp(43))
                     weight(home.label("",21).apply{pad(13,0);isSingleLine=true;ellipsize=TextUtils.TruncateAt.END})
                     addView(home.label("",14).apply{gravity=Gravity.CENTER})
                 }
             }
             if(item.letter)(line.getChildAt(0) as TextView).apply {
                 text=item.title.lowercase(Locale.ROOT)
-                contentDescription="跳转到字母 · "+item.title
+                contentDescription=tr("跳转到字母 · ")+item.title
                 background=GradientDrawable().also{it.setStroke(home.dp(2),home.accentInk)}
                 setTextColor(home.accentInk)
             }else {
                 val app=item.app
-                (line.getChildAt(0) as ImageView).apply {
-                    setBackgroundColor(home.accent)
+                (line.getChildAt(0) as AppIconView).apply {
                     when{
-                        app!=null->setImageDrawable(home.catalog.icon(app))
-                        item.work!=null->setImageDrawable(runCatching{item.work.getBadgedIcon(resources.displayMetrics.densityDpi)}.getOrNull())
-                        else->setImageResource(item.icon)
+                        app!=null->bindApp(app,config.iconStyle,faceIds[home.catalog.pinKey(app.id)] ?: app.id)
+                        item.work!=null->bind(runCatching{item.work.getBadgedIcon(resources.displayMetrics.densityDpi)}.getOrNull(),config.iconStyle==2)
+                        else->bind(home.getDrawable(item.icon))
                     }
                 }
                 (line.getChildAt(1) as TextView).text=item.title
@@ -111,8 +111,8 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                         val taken=key in fixed
                         layoutParams=LayoutParams(home.dp(if(taken&&!checked)55 else 26),home.dp(26))
                         setTextColor(when{checked->Color.WHITE;taken->home.palette.muted;else->home.palette.foreground})
-                        text=when{checked->"✓";taken->"已固定";else->""}
-                        contentDescription=if(checked)"已选择" else if(taken)"已固定" else "未选择"
+                        text=when{checked->"✓";taken->tr("已固定");else->""}
+                        contentDescription=if(checked)tr("已选择") else if(taken)tr("已固定") else tr("未选择")
                         background=when{
                             checked->android.graphics.drawable.ColorDrawable(home.accent)
                             taken->null
@@ -140,7 +140,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         categories.isHorizontalScrollBarEnabled=false
         categories.addView(categoryNames)
         categoryStrip.weight(categories,FILL)
-        categoryStrip.addView(home.symbol(R.drawable.g_edit,"管理类别").apply{
+        categoryStrip.addView(home.symbol(R.drawable.g_edit,tr("管理类别")).apply{
             pad(12,12);press{config.manageCategories()}
         },home.dp(48),home.dp(48))
         content.addView(categoryStrip,FILL,home.dp(51))
@@ -148,13 +148,13 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         list.isVerticalScrollBarEnabled=false
         list.adapter=adapter
         list.setOnItemClickListener{_,_,i,_->activate(i,false)}
-        list.setOnItemLongClickListener{_,_,i,_->activate(i,true);true}
+        list.setOnItemLongClickListener{_,v,i,_->activate(i,true,v);true}
         content.addView(FrameLayout(home).apply {
             addView(list,FILL,FILL);addView(empty,FILL,AUTO)
         }, FILL,FILL)
         list.emptyView=empty
         search.apply {
-            hint="搜索应用";setTextColor(home.palette.foreground);setHintTextColor(home.palette.hint);textSize=18f
+            hint=tr("搜索应用");setTextColor(home.palette.foreground);setHintTextColor(home.palette.hint);textSize=18f
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine(true)
             imeOptions=EditorInfo.IME_ACTION_SEARCH
@@ -214,45 +214,45 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             if(config.placement==1)Gravity.BOTTOM else Gravity.TOP
         arrow=null
         if(expanded) {
-            head.icon(button(R.drawable.g_back,"退出搜索或选择"){clearSearch()})
+            head.icon(button(R.drawable.g_back,tr("退出搜索或选择")){clearSearch()})
             head.weight(search,home.dp(53))
-            head.icon(button(R.drawable.g_close,"清空搜索"){
+            head.icon(button(R.drawable.g_close,tr("清空搜索")){
                 if(search.length()>0)search.setText("")else clearSearch()
             })
         } else {
             if(config.enabled("back")) {
-                val v=button(R.drawable.g_arr,"返回开始屏幕"){home.pages.go(false)}
+                val v=button(R.drawable.g_arr,tr("返回开始屏幕")){home.pages.go(false)}
                 arrow=v;fraction(pageFraction);controls.icon(v)
             }
-            if(side)edge.icon(button(R.drawable.g_find,"搜索应用",true){openSearch()})
+            if(side)edge.icon(button(R.drawable.g_find,tr("搜索应用"),true){openSearch()})
             else {
                 val field=home.row().apply {
                     setBackgroundColor(home.palette.field)
                     addView(home.symbol(R.drawable.g_find).apply{pad(10,10)},home.dp(42),home.dp(42))
-                    weight(home.label("搜索应用",17,home.palette.hint))
+                    weight(home.label(tr("搜索应用"),17,home.palette.hint))
                     press{openSearch()}
                 }
                 head.weight(field,home.dp(42))
             }
-            if(config.enabled("settings"))controls.icon(button(R.drawable.g_settings,"桌面设置",side){home.settings()})
+            if(config.enabled("settings"))controls.icon(button(R.drawable.g_settings,tr("桌面设置"),side){home.settings()})
         }
         if(multi) {
-            controls.addView(home.label("取消",15).apply{
+            controls.addView(home.label(tr("取消"),15).apply{
                 gravity=Gravity.CENTER
                 minWidth=home.dp(48)
                 isSingleLine=true
-                contentDescription="取消选择"
+                contentDescription=tr("取消选择")
                 press{setSelecting(false)}
             },AUTO,home.dp(48))
         } else {
-            controls.icon(button(R.drawable.g_more,"更多应用选项"){showOptions()})
+            controls.icon(button(R.drawable.g_more,tr("更多应用选项")){showOptions()})
         }
         head.setPadding(0,0,0,home.dp(6))
         categoryStrip.visibility=if(config.grouping==2&&!expanded)VISIBLE else GONE
     }
 
     private fun showOptions(){
-        home.choose("应用列表",listOf("选择多个应用","应用列表设置","添加内置磁贴","桌面设置")) { i ->
+        home.choose(tr("应用列表"),listOf(tr("选择多个应用"),tr("应用列表设置"),tr("添加内置磁贴"),tr("桌面设置"))) { i ->
             when(i) {
                 0->setSelecting(true)
                 1->home.drawerSettings()
@@ -266,14 +266,17 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         pageFraction=value
         arrow?.rotation=180f*value
     }
-    private fun activate(index:Int,long:Boolean) {
+    private fun activate(index:Int,long:Boolean,anchor:View?=null) {
         val item=rows.getOrNull(index)?:return
         val app=item.app
         when {
             item.letter->jump()
             app==null->if(long&&item.details!=null)item.details.invoke() else item.open?.invoke()
             multi->toggle(app.id)
-            long->actions.menu(app){setSelecting(true);toggle(app.id)}
+            long && anchor!=null->{
+                pull=false
+                actions.menu(app,anchor,adapter.getView(index,null,list)){setSelecting(true);toggle(app.id)}
+            }
             else->home.open(app.id)
         }
     }
@@ -308,11 +311,21 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
     override fun dispatchTouchEvent(event:MotionEvent):Boolean {
         if(event.actionMasked==MotionEvent.ACTION_DOWN)consumedPull=false
         if(consumedPull)return true
+        // The gesture that opened the menu still targets this list until UP.
+        if(home.pages.appMenu!=null) {
+            pull=false
+            consumedPull=true
+            val cancel=MotionEvent.obtain(event)
+            cancel.action=MotionEvent.ACTION_CANCEL
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            return true
+        }
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN->{
                 pull=!expanded&&config.enabled("pull")&&!list.canScrollVertically(-1)&&
                     event.x>=(if(edge.visibility==VISIBLE)edge.right else 0)&&
-                    event.y>(if(categoryStrip.visibility==VISIBLE)categoryStrip.height else 0)+
+                    event.y>paddingTop+(if(categoryStrip.visibility==VISIBLE)categoryStrip.height else 0)+
                         (if(head.visibility==VISIBLE)head.height else 0)
                 pullX=event.x;pullY=event.y
             }
@@ -354,9 +367,9 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             selectedKeys=selected.mapTo(HashSet(),home.catalog::pinKey)
             val all=keys.isNotEmpty()&&selectedKeys.containsAll(keys)
             checkAll.text=when{
-                all->"取消全选"
-                search.text.isBlank()->"全选"
-                else->"全选结果"
+                all->tr("取消全选")
+                search.text.isBlank()->tr("全选")
+                else->tr("全选结果")
             }
             checkAll.isEnabled=keys.isNotEmpty()
             checkAll.alpha=if(checkAll.isEnabled)1f else .45f
@@ -364,7 +377,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             uninstall.alpha=if(uninstall.isEnabled)1f else .45f
             val count=selectedKeys.count{it !in fixed}
             submit.isEnabled=count>0
-            submit.text="固定到桌面 ($count)"
+            submit.text=tr("固定到桌面 ({0})", count)
             submit.setTextColor(if(submit.isEnabled)home.accentText else home.palette.muted)
             submit.setBackgroundColor(if(submit.isEnabled)home.accent else home.palette.disabled)
         }
@@ -391,7 +404,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         if(ids.isEmpty()){update();return}
         home.pages.go(false,false)
         val n=home.board.pinAll(ids)
-        home.toast("已固定 $n 个应用，可一次撤销")
+        home.toast(tr("已固定 {0} 个应用，可一次撤销", n))
     }
     internal data class Position(val query:String,val first:Int,val offset:Int,val search:Boolean)
     private var pending:Position?=null
@@ -476,6 +489,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
     }
     private fun refresh() {
         rebuildNames()
+        faceIds=home.board.rules.faceIds(home.board.tiles)
         val query=search.text.toString().trim()
         rows.clear();sections.clear()
         if(multi){
@@ -483,31 +497,31 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             selected.retainAll(names.mapTo(HashSet()){it.id})
         }
         empty.text=when {
-            query=="分身"->"没有找到可用的分身。请先在系统设置里开启应用分身。"
-            query.isNotEmpty()->"没有找到匹配项"
-            expanded&&!multi->"输入关键词开始搜索"
-            else->"暂无可显示的应用"
+            query==tr("分身")->tr("没有找到可用的分身。请先在系统设置里开启应用分身。")
+            query.isNotEmpty()->tr("没有找到匹配项")
+            expanded&&!multi->tr("输入关键词开始搜索")
+            else->tr("暂无可显示的应用")
         }
         if(expanded) {
             val matching=when{
                 query.isNotEmpty()->names.filter{app->app.title.contains(query,true)||app.sort.contains(query,true)||
-                    app.pkg.contains(query,true)||app.secondary&&"分身".contains(query)}
+                    app.pkg.contains(query,true)||app.secondary&&tr("分身").contains(query,true)}
                 !multi&&!config.enabled("showAll")->if(config.show(DrawerSection.USED))history()else emptyList()
                 else->names
             }
             val settings=if(!multi&&query.isNotEmpty()&&config.enabled("findSettings"))
                 home.settingsMatches(query) else emptyList()
             val work=if(!multi&&query.isNotBlank())workApps.filter{it.title.contains(query,true)}else emptyList()
-            if(matching.isNotEmpty()&&(settings.isNotEmpty()||work.isNotEmpty()||contacts.isNotEmpty()))rows.add(Row("应用"))
-            if(matching.isNotEmpty()&&!multi&&query.isEmpty()&&!config.enabled("showAll"))rows.add(Row("最近使用"))
+            if(matching.isNotEmpty()&&(settings.isNotEmpty()||work.isNotEmpty()||contacts.isNotEmpty()))rows.add(Row(tr("应用")))
+            if(matching.isNotEmpty()&&!multi&&query.isEmpty()&&!config.enabled("showAll"))rows.add(Row(tr("最近使用")))
             appendApps(matching)
-            if(work.isNotEmpty()){rows.add(Row("工作应用"));rows.addAll(work)}
+            if(work.isNotEmpty()){rows.add(Row(tr("工作应用")));rows.addAll(work)}
             if(settings.isNotEmpty()){
-                rows.add(Row("桌面设置"))
+                rows.add(Row(tr("桌面设置")))
                 settings.forEach{(title,open)->rows.add(Row(title,icon=R.drawable.g_settings,open=open))}
             }
             if(contacts.isNotEmpty()&&!multi&&query.isNotEmpty()&&config.contactsAllowed()) {
-                rows.add(Row("联系人"))
+                rows.add(Row(tr("联系人")))
                 rows.addAll(contacts)
             }
         }else{
@@ -546,7 +560,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                                 for(name in config.categories()){
                                     val group=byName[name]?:continue
                                     sections[name]=rows.size
-                                    rows.add(Row(name))
+                                    rows.add(Row(config.categoryTitle(name)))
                                     appendApps(group)
                                 }
                             }
@@ -580,7 +594,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
     private fun renderCategories(){
         categoryNames.removeAllViews()
         for(name in sections.keys){
-            categoryNames.addView(home.label(name,18,home.accentInk).apply {
+            categoryNames.addView(home.label(config.categoryTitle(name),18,home.accentInk).apply {
                 pad(10,0);gravity=Gravity.CENTER;isSingleLine=true
                 press{sections[name]?.let{list.setSelection(it)}}
             },AUTO,home.dp(48))
@@ -669,9 +683,9 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                     launcher.getActivityList(null,profile).map { info ->
                         val c=info.componentName
                         Row(info.label.toString(),work=info,open={
-                            runCatching{launcher.startMainActivity(c,profile,null,null)}.onFailure{home.toast("工作应用不可用")}
+                            runCatching{launcher.startMainActivity(c,profile,null,null)}.onFailure{home.toast(tr("工作应用不可用"))}
                         },details={
-                            runCatching{launcher.startAppDetailsActivity(c,profile,null,null)}.onFailure{home.toast("工作应用信息不可用")}
+                            runCatching{launcher.startAppDetailsActivity(c,profile,null,null)}.onFailure{home.toast(tr("工作应用信息不可用"))}
                         })
                     }
                 }.getOrNull().orEmpty()

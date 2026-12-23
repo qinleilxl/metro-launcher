@@ -32,19 +32,7 @@ internal fun HomeActivity.faceStyle(id:String):FaceStyle {
     val k="face.$id."
     if(!prefs.contains(k+"version"))return base
     val background=prefs.getString(k+"bg",base.background)?:base.background
-    val picture=if(background!="picture")null else prefs.getString(k+"picture",null)
-        ?.takeIf(ArtworkKey::tile)?.let { file ->
-            TilePicture(file,ImageCrop(
-                prefs.getInt(k+"zoom",100).coerceIn(100,300),
-                prefs.getInt(k+"cropX",50).coerceIn(0,100),
-                prefs.getInt(k+"cropY",50).coerceIn(0,100),
-                prefs.getInt(k+"dim",25).coerceIn(0,85),
-                prefs.getInt(k+"transparency",0).coerceIn(0,100),
-                prefs.getInt(k+"saturation",100).coerceIn(0,200),
-                prefs.getInt(k+"blur",0).coerceIn(0,100),
-                prefs.getBoolean(k+"mirror",false)
-            ))
-        }
+    val picture=if(background=="picture")readTilePicture(k) else null
     return FaceStyle(
         prefs.getString(k+"name","").orEmpty(),prefs.getInt(k+"scale",100).coerceIn(35,180),
         prefs.getInt(k+"x",0).coerceIn(-40,40),prefs.getInt(k+"y",0).coerceIn(-40,40),
@@ -58,7 +46,47 @@ internal fun HomeActivity.faceStyle(id:String):FaceStyle {
     )
 }
 
-internal fun HomeActivity.saveStyle(id:String, style:FaceStyle, overrides:Set<String>) {
+private fun HomeActivity.readTilePicture(k:String) = prefs.getString(k+"picture",null)
+        ?.takeIf(ArtworkKey::tile)?.let { file ->
+            TilePicture(file,ImageCrop(
+                prefs.getInt(k+"zoom",100).coerceIn(100,300),
+                prefs.getInt(k+"cropX",50).coerceIn(0,100),
+                prefs.getInt(k+"cropY",50).coerceIn(0,100),
+                prefs.getInt(k+"dim",25).coerceIn(0,85),
+                prefs.getInt(k+"transparency",0).coerceIn(0,100),
+                prefs.getInt(k+"saturation",100).coerceIn(0,200),
+                prefs.getInt(k+"blur",0).coerceIn(0,100),
+                prefs.getBoolean(k+"mirror",false)
+            ))
+        }
+
+private fun android.content.SharedPreferences.Editor.storePicture(k:String,picture:TilePicture?){
+    val e=this
+    if(picture!=null){
+        val crop=picture.crop
+        e.putString(k+"picture",picture.file).putInt(k+"zoom",crop.zoom)
+            .putInt(k+"cropX",crop.x).putInt(k+"cropY",crop.y).putInt(k+"dim",crop.shade)
+            .putInt(k+"transparency",crop.transparency).putInt(k+"saturation",crop.saturation)
+            .putInt(k+"blur",crop.blur).putBoolean(k+"mirror",crop.mirror)
+    }else{
+        for(field in listOf("picture","zoom","cropX","cropY","dim","transparency","saturation","blur","mirror"))
+            e.remove(k+field)
+    }
+}
+
+// The switch only replaces the artwork. Keep the previous crop and icon through
+// Save and process restarts, without reverting unrelated edits such as the title.
+internal data class BeforeLayers(val background:String?,val picture:TilePicture?,val icon:String?,
+    val visible:Boolean,val darkIcon:Boolean,val darkLabel:Boolean)
+
+internal fun HomeActivity.beforeLayers(id:String):BeforeLayers? {
+    val k="face.$id.beforeLayers."
+    if(!prefs.contains(k+"visible"))return null
+    return BeforeLayers(prefs.getString(k+"bg",null),readTilePicture(k),prefs.getString(k+"icon",null),
+        prefs.getBoolean(k+"visible",true),prefs.getBoolean(k+"ink",false),prefs.getBoolean(k+"text",false))
+}
+
+internal fun HomeActivity.saveStyle(id:String, style:FaceStyle, overrides:Set<String>, before:BeforeLayers?) {
     val k="face.$id."
     val e=prefs.edit().putInt(k+"version",1)
     with(style){
@@ -71,19 +99,20 @@ internal fun HomeActivity.saveStyle(id:String, style:FaceStyle, overrides:Set<St
         if("motion" in overrides)e.putString(k+"motion",liveStyle)else e.remove(k+"motion")
         if("bg" in overrides)e.putString(k+"bg",background)else e.remove(k+"bg")
         e.putBoolean(k+"showIcon",showIcon)
-        if("bg" in overrides && background=="picture" && picture!=null){
-            val crop=picture.crop
-            e.putString(k+"picture",picture.file).putInt(k+"zoom",crop.zoom)
-                .putInt(k+"cropX",crop.x).putInt(k+"cropY",crop.y).putInt(k+"dim",crop.shade)
-                .putInt(k+"transparency",crop.transparency).putInt(k+"saturation",crop.saturation)
-                .putInt(k+"blur",crop.blur).putBoolean(k+"mirror",crop.mirror)
-        }else{
-            for(field in listOf("picture","zoom","cropX","cropY","dim","transparency","saturation","blur","mirror"))
-                e.remove(k+field)
-        }
+        e.storePicture(k,picture?.takeIf{"bg" in overrides && background=="picture"})
         if(previewIcon)catalog.find(id)?.takeIf{it.pkg.isNotEmpty()}?.let{
             e.putString(IconLibrary.preference(it.statusKey),iconPick)
         }
+    }
+    val old=k+"beforeLayers."
+    if(before!=null){
+        e.putString(old+"bg",before.background).putString(old+"icon",before.icon)
+            .putBoolean(old+"visible",before.visible).putBoolean(old+"ink",before.darkIcon)
+            .putBoolean(old+"text",before.darkLabel)
+        e.storePicture(old,before.picture)
+    }else if(prefs.contains(old+"visible")){
+        for(field in listOf("bg","icon","visible","ink","text"))e.remove(old+field)
+        e.storePicture(old,null)
     }
     e.apply()
 }
@@ -94,6 +123,9 @@ internal fun Catalog.styledIcon(id:String,style:FaceStyle):Drawable? {
     if(style.iconPick==null && id!="store" && id in builtinMap)return defaultSymbol(id)
     return appIcon(app,true,style.iconPick)
 }
+
+internal fun Catalog.styledBackground(id:String,style:FaceStyle):Drawable? =
+    if(style.background=="adaptive")find(id)?.let(::backgroundLayer) else null
 
 // Invert luminance without flattening original or adaptive app artwork.
 internal val darkIconFilter by lazy {
@@ -136,17 +168,24 @@ internal fun Catalog.dominantColor(app:AppEntry):Int? = runCatching {
     c or Color.BLACK
 }.getOrNull()
 
-internal fun HomeActivity.faceColor(id:String,style:FaceStyle):Int {
+internal fun HomeActivity.faceColor(id:String,style:FaceStyle,useWallpaper:Boolean=true):Int {
+    // A detached page has no spatial relationship to the desktop wallpaper.
+    val overWallpaper = useWallpaper && wallVisible
     val base=when(style.background){
-        "transparent"->return if(wallVisible) Color.TRANSPARENT else if(palette.light) 0xff616161.toInt() else Color.BLACK
+        "transparent"->return when {
+            overWallpaper -> Color.TRANSPARENT
+            !useWallpaper && style.darkIcon -> Color.LTGRAY
+            palette.light -> 0xff616161.toInt()
+            else -> Color.BLACK
+        }
         "custom"->style.color
         "original"->appTint(id)
-        "picture"->return if(wallVisible && style.picture!=null)Color.TRANSPARENT else accent
-        "accent"->accent
+        "picture"->return if(overWallpaper && style.picture!=null)Color.TRANSPARENT else accent
+        "accent","adaptive"->accent
         else->when(id){"note"->0xff80399f.toInt();"files"->0xffe87508.toInt();"battery"->0xff55a40b.toInt();else->accent}
     }
     // Explicit colors must remain visible even if wallpaper cutouts are 100% transparent.
-    return if(style.background=="custom" || style.background=="original") base else tileColor(base)
+    return if(!overWallpaper || style.background=="custom" || style.background=="original") base else tileColor(base)
 }
 
 internal fun HomeActivity.chooseWidgetsFor(pkg:String) = widgets.choose(pkg)

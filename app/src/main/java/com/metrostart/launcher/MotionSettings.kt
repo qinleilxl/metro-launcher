@@ -8,12 +8,12 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 
-private val launchStyles = linkedMapOf(
-    "turnstile" to "Turnstile 波浪", "tileFlip" to "单块翻转", "zoom" to "网格缩放"
-)
-private val pageStyles = linkedMapOf(
-    "turnstile" to "Turnstile 逐项", "turnstilePage" to "Turnstile 整页", "classic" to "经典旋转"
-)
+private val launchStyles by Localized { linkedMapOf(
+    "turnstile" to tr("Turnstile 波浪"), "tileFlip" to tr("单块翻转"), "zoom" to tr("网格缩放")
+) }
+private val pageStyles by Localized { linkedMapOf(
+    "turnstile" to tr("Turnstile 逐项"), "turnstilePage" to tr("Turnstile 整页"), "classic" to tr("经典旋转")
+) }
 
 /** Uses the actual tile renderer on local artwork. No app or data access. */
 private class MotionSample(private val home: HomeActivity) : FrameLayout(home) {
@@ -63,10 +63,10 @@ private class MotionSample(private val home: HomeActivity) : FrameLayout(home) {
         sample.apply {
             setBackgroundColor(home.palette.background)
             pad(13, 8)
-            addView(home.label("设置", 23), FILL, AUTO)
-            for (item in listOf("磁贴", "动画", "应用列表")) {
-                addView(home.label(item, 14, if (item == "动画") home.accentInk else home.palette.foreground)
-                    .apply { isSingleLine = true }, FILL, home.dp(27))
+            addView(home.label(tr("设置"), 23), FILL, AUTO)
+            for (item in listOf(tr("磁贴"), tr("动画"), tr("应用列表"))) {
+                addView(home.label(item, 14, if (item == tr("动画")) home.accentInk else home.palette.foreground)
+                    .apply { fitLine(10, 14) }, FILL, home.dp(27))
             }
             visibility = INVISIBLE
         }
@@ -97,7 +97,7 @@ private class MotionSample(private val home: HomeActivity) : FrameLayout(home) {
 }
 
 internal fun HomeActivity.motionSettings() {
-    val screen = MetroPanel(this, "动画")
+    val screen = MetroPanel(this, tr("动画"))
     val head = screen.bar
     val scroll = screen.scroll
     val body = screen.body
@@ -113,13 +113,13 @@ internal fun HomeActivity.motionSettings() {
             option.setTextColor(if (index == current) accentInk else palette.muted)
         }
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            toast("系统已关闭动画")
+            toast(tr("系统已关闭动画"))
             return
         }
         if (sample.parent === body) scroll.scrollTo(0, 0)
         sample.replay(current)
     }
-    listOf("启动应用", "回到桌面", "页面切换").forEachIndexed { i, name ->
+    listOf(tr("启动应用"), tr("回到桌面"), tr("页面切换")).forEachIndexed { i, name ->
         val tab = label(name, 16, if (i == 0) accentInk else palette.muted).apply {
             gravity = Gravity.CENTER
             isSelected = i == 0
@@ -128,7 +128,7 @@ internal fun HomeActivity.motionSettings() {
         choices.add(tab)
         tabs.weight(tab, dp(48))
     }
-    head.addView(label("预览", 17, accentInk).apply {
+    head.addView(label(tr("预览"), 17, accentInk).apply {
         gravity = Gravity.CENTER
         press { preview() }
     }, dp(60), dp(48))
@@ -187,7 +187,7 @@ internal fun HomeActivity.motionSettings() {
     }
     fun speed(name: String, key: String, mode: Int? = null): View {
         val rates = listOf(50, 75, 100, 125, 150, 200)
-        fun title(pct: Int) = (pct / 100f).toString().removeSuffix(".0") + " 倍"
+        fun title(pct: Int) = (pct / 100f).toString().removeSuffix(".0") + tr(" 倍")
         return field(name, title(prefs.getInt(key, 100))) { desc ->
             choose(name, rates.map(::title)) { i ->
                 prefs.edit().putInt(key, rates[i]).apply()
@@ -197,40 +197,41 @@ internal fun HomeActivity.motionSettings() {
         }
     }
 
-    screen.heading("过渡效果")
-    toggle("打开应用时播放动画", "launchFlip")
-    style("应用启动", "launchStyle", launchStyles, 0)
-    toggle("返回桌面时播放动画", "returnFlip")
-    style("页面切换", "pageStyle", pageStyles, 2)
+    screen.heading(tr("过渡效果"))
+    toggle(tr("打开应用时播放动画"), "launchFlip")
+    style(tr("应用启动"), "launchStyle", launchStyles, 0)
+    toggle(tr("返回桌面时播放动画"), "returnFlip")
+    style(tr("页面切换"), "pageStyle", pageStyles, 2)
     if (!ValueAnimator.areAnimatorsEnabled()) {
-        screen.info("系统已移除动画。恢复系统动画后可在这里调整。")
+        screen.info(tr("系统已移除动画。恢复系统动画后可在这里调整。"))
     } else {
-        toggle("减少动态效果", "reduceMotion", false) { preview() }
-        screen.info("减少动态效果时，启动、返回和页面切换改为淡变。动态磁贴可单独设置。")
+        toggle(tr("减少动态效果"), "reduceMotion", false) { preview() }
+        screen.info(tr("减少动态效果时，按压磁贴和长按菜单不再播放动效，启动、返回和页面切换改为淡变。"))
     }
 
-    screen.heading("动画速度")
+    screen.heading(tr("动画速度"))
     var globalSpeed: View? = null
-    val sync = toggle("与系统同步", "syncMotion") {
+    val sync = toggle(tr("与系统同步"), "syncMotion") {
         globalSpeed?.visibility = if (it) View.GONE else View.VISIBLE
     }
-    globalSpeed = speed("整体速度", "motionSpeed")
+    globalSpeed = speed(tr("整体速度"), "motionSpeed")
     globalSpeed.visibility = if (sync.isChecked) View.GONE else View.VISIBLE
-    speed("应用启动与返回", "launchSpeed", 0)
-    speed("页面切换", "pageSpeed", 2)
-    screen.info("分项速度在整体速度上生效，滚动速度保持不变。")
+    speed(tr("应用启动与返回"), "launchSpeed", 0)
+    speed(tr("页面切换"), "pageSpeed", 2)
+    screen.info(tr("分项速度在整体速度上生效，滚动速度保持不变。"))
 
-    screen.heading("磁贴")
-    field("动态磁贴动画", liveStyles[prefs.getString("liveStyle", "flip")] ?: "翻转") { desc ->
+    screen.heading(tr("磁贴"))
+    field(tr("动态磁贴动画"), liveStyles[prefs.getString("liveStyle", "flip")] ?: tr("翻转")) { desc ->
         livePicker(prefs.getString("liveStyle", "flip") ?: "flip") { next ->
             prefs.edit().putString("liveStyle", next).apply()
             desc.text = liveStyles[next]
             refreshCatalogFaces()
         }
     }
-    toggle("照片与人脉轮播", "live") { invalidateFaces() }
-    toggle("编辑时轻微摆动", "editShake")
-    toggle("音乐封面动画", "musicMotion") { invalidateFaces() }
-    toggle("天气动画", "weatherMotion") { invalidateFaces() }
+    toggle(tr("按压磁贴时倾斜"), "pressTilt")
+    toggle(tr("照片与人脉轮播"), "live") { invalidateFaces() }
+    toggle(tr("编辑时轻微摆动"), "editShake")
+    toggle(tr("音乐封面动画"), "musicMotion") { invalidateFaces() }
+    toggle(tr("天气动画"), "weatherMotion") { invalidateFaces() }
     showPage(screen)
 }

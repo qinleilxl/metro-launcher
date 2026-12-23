@@ -1,6 +1,10 @@
 package com.metrostart.launcher
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -13,9 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.animation.Animation
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.ScaleAnimation
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -35,6 +37,7 @@ private const val STACK_EDIT_MS = 500L
 class Board(context: HomeActivity) : FrameLayout(context) {
     private val home = context
     private val palette = context.palette
+    private val widgetFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val format = home.boardFormat
     private val horizontal = format.horizontal
     internal val placement = BoardGrid(format.lanes, horizontal)
@@ -100,6 +103,12 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     private var sizing: Drag? = null
     private val visibleLayout get() = sizing?.layout ?: tiles
     private var waitingRefresh = false
+    private var inlineFolder: FolderPanel? = null
+    internal val folder get() = inlineFolder ?: home.folderPage?.panel
+    private var folderMotion: ValueAnimator? = null
+    private var folderOrigin = 0
+    private var closingFolder = false
+    internal val restingOffset get() = if (inlineFolder == null) offset else folderOrigin
     private val scroll: FrameLayout = (if (horizontal) HorizontalScrollView(context) else ScrollView(context)).apply {
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -133,7 +142,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     internal class Session(val horizontal: Boolean, val lanes: Int, val offset: Int,
                            val undo: List<List<Tile>>, val redo: List<List<Tile>>)
-    internal fun session() = Session(horizontal, format.lanes, offset, previous.toList(), future.toList())
+    internal fun session() = Session(horizontal, format.lanes, restingOffset, previous.toList(), future.toList())
     internal fun restore(session: Session) {
         previous.addAll(session.undo)
         future.addAll(session.redo)
@@ -144,8 +153,23 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         setBackgroundColor(palette.panel)
         visibility = GONE
     }
+    private val toolsHeight = dp(54)
+    private var toolsAtTop = false
+
+    private fun positionTools() {
+        exit?.let {
+            tools.translationY = it.barPosition
+            return
+        }
+        val slide = dp(12) * (1f - editProgress)
+        tools.translationY = if (toolsAtTop) {
+            home.boardControlsInset + toolsHeight - height - slide
+        } else slide
+    }
     private fun tool(name: String, symbol: String, action: () -> Unit): LinearLayout {
         val box = LinearLayout(context).apply {
+            val stacked = I18n.locale.language != "zh"
+            if (stacked) orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             contentDescription = name
             isFocusable = true
@@ -155,32 +179,41 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 text = name
                 textSize = 15f
                 setTextColor(if (symbol == "done") home.accentText else palette.foreground)
-                setPadding(dp(5), 0, 0, 0)
-                isSingleLine = true
-            })
+                if (stacked) {
+                    pad(2,0)
+                    gravity = Gravity.CENTER
+                    fitLine(9, 13)
+                } else {
+                    setPadding(dp(5), 0, 0, 0)
+                    isSingleLine = true
+                }
+            }, if (stacked) FILL else AUTO, if (stacked) dp(22) else AUTO)
         }
         tools.addView(box, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         return box
     }
-    private val undo = tool("撤销", "undo") { history(previous, future) }
-    private val redo = tool("重做", "redo") { history(future, previous) }
-    private val tidy = tool("整理", "tidy") {
+    private val undo = tool(tr("撤销"), "undo") { history(previous, future) }
+    private val redo = tool(tr("重做"), "redo") { history(future, previous) }
+    private val tidy = tool(tr("整理"), "tidy") {
         commit(placement.normalize(tiles, compact = true))
         scrollToOffset(0, smooth = true)
     }
-    private val configure = tool("设置", "settings") {
+    private val configure = tool(tr("设置"), "settings") {
         val tile = tiles.find { it.id == selected } ?: return@tool
         if (!configurable(tile)) return@tool
-        finishEdit()
+        finishEdit(animate = false)
         onConfigure(tile)
     }
-    private val done = tool("完成", "done") { finishEdit() }
+    private val done = tool(tr("完成"), "done") { finishEdit() }
     private val grid = Grid()
 
     init {
         layoutDirection = LAYOUT_DIRECTION_LTR
         scroll.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (editing) grid.invalidate()
+            if (editing) {
+                grid.placeHandles()
+                grid.invalidate()
+            }
             if (home.wallVisible) holders.values.forEach {
                 if (inView(it)) {
                     if (cutout != null) it.invalidate()
@@ -189,17 +222,19 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     if (face?.key == "people") face.invalidate()
                 }
             }
+            if (cutout != null) inlineFolder?.invalidateCells()
         }
         scroll.addView(grid, if (horizontal) LayoutParams(AUTO, FILL) else LayoutParams(FILL, AUTO))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         if (horizontal) grid.attachFooter()
-        addView(tools, LayoutParams(LayoutParams.MATCH_PARENT, dp(54), Gravity.BOTTOM))
+        addView(tools, LayoutParams(LayoutParams.MATCH_PARENT, toolsHeight, Gravity.BOTTOM))
         updateControls()
     }
 
     fun load(items: List<Tile>) {
+        closeFolder(false)
         stopDrag(false)
-        if (editing) finishEdit()
+        if (editing) finishEdit(animate = false)
         previous.clear()
         future.clear()
         val original = placement.normalize(items)
@@ -222,6 +257,152 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     fun tileViews(): List<View> = tiles.mapNotNull { holders[it.id] }
 
+    internal fun openFolder(group: Tile) {
+        if (editing || !group.folder || group !in tiles) return
+        closeFolder(false)
+        if (!home.inlineFolders) {
+            home.showPage(FolderPage(home, group))
+            return
+        }
+        folderOrigin = offset
+        val panel = FolderPanel(home, group, horizontal)
+        inlineFolder = panel
+        // A dragged member must stay visible as it crosses the folder edge.
+        grid.clipChildren = false
+        grid.addView(panel)
+        grid.footer().forEach { it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        holders.values.forEach { it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        home.syncPreviewTargets()
+        animateFolder(panel, false)
+    }
+
+    internal fun closeFolder(animate: Boolean = true) {
+        val panel = inlineFolder
+        if (panel == null) {
+            if (home.folderPage != null) home.dismissPages()
+            return
+        }
+        if (closingFolder && animate) return
+        panel.cancelDrag()
+        if (animate) animateFolder(panel, true) else {
+            folderMotion?.removeAllListeners()
+            folderMotion?.cancel()
+            removeFolder(panel)
+        }
+    }
+
+    private fun animateFolder(panel: FolderPanel, close: Boolean) {
+        folderMotion?.removeAllListeners()
+        folderMotion?.cancel()
+        closingFolder = close
+        val startOffset = if (close) offset else folderOrigin
+        fun frame(fraction: Float) {
+            panel.expansion = fraction
+            panel.alpha = fraction
+            for ((id, holder) in holders) {
+                holder.alpha = if (id == panel.group.id) 1f else 1f - .52f * fraction
+            }
+            grid.footer().forEach { it.alpha = 1f - .52f * fraction }
+            grid.requestLayout()
+        }
+        if (home.reducedMotion() || !isShown) {
+            folderMotion = null
+            if (close) removeFolder(panel) else {
+                frame(1f)
+                panel.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+                    override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int,
+                                                oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+                        v.removeOnLayoutChangeListener(this)
+                        grid.post { if (inlineFolder === panel && !closingFolder) scrollToOffset(grid.folderScroll(panel, folderOrigin)) }
+                    }
+                })
+            }
+            return
+        }
+        val from = panel.expansion
+        val to = if (close) 0f else 1f
+        frame(from)
+        folderMotion = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = home.liveMotionDuration(if (close) 235L else 285L, valueAnimator = true)
+            interpolator = easing
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                frame(from + (to - from) * t)
+                val end = if (close) folderOrigin else grid.folderScroll(panel, folderOrigin)
+                scrollToOffset(startOffset + ((end - startOffset) * t).roundToInt())
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    folderMotion = null
+                    if (close) removeFolder(panel)
+                }
+            })
+            start()
+        }
+    }
+
+    private fun removeFolder(panel: FolderPanel) {
+        folderMotion = null
+        inlineFolder = null
+        closingFolder = false
+        grid.removeView(panel)
+        grid.clipChildren = true
+        grid.footer().forEach {
+            it.alpha = 1f
+            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        holders.values.forEach {
+            it.alpha = 1f
+            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        scrollToOffset(folderOrigin)
+        home.syncPreviewTargets()
+    }
+
+    internal fun folderScrollBy(distance: Int) {
+        if (inlineFolder != null && folderMotion == null) scrollToOffset(offset + distance)
+    }
+
+    internal fun changeFolder(group: Tile, updated: Tile) {
+        if (folder?.group != group || group !in tiles || updated.id != group.id) return
+        commit(rules.unique(tiles.map { if (it == group) updated else it }, group.id, placement))
+    }
+
+    internal fun takeOut(group: Tile, id: String, pin: Boolean, x: Float? = null, y: Float? = null) {
+        val panel = folder ?: return
+        if (group != panel.group || id !in group.members) return
+        val target = when {
+            !pin -> null
+            x == null || y == null || panel.page != null -> Tile(id)
+            else -> grid.desktopTarget(panel, id, x, y)
+        }
+        val next = placement.takeMember(tiles, group, id, target)
+        if (next == tiles) return
+        closeFolder(false)
+        commit(next)
+        edit(if (pin) id else next.firstOrNull { it.id == group.id || it.id in group.members }?.id)
+        revealSelection()
+    }
+
+    // Folder members share the viewport's wallpaper coordinates with the outer grid.
+    internal fun paintCutout(canvas: Canvas, member: View, panel: FolderPanel? = null) {
+        val image = cutout ?: return
+        if (image.isRecycled) return
+        val scale = max(width.toFloat() / image.width, height.toFloat() / image.height)
+        val w = image.width * scale
+        val h = image.height * scale
+        val x = (width - w) * .5f + scroll.scrollX - (panel?.left ?: 0) - member.left
+        val y = (height - h) * .5f + scroll.scrollY - (panel?.top ?: 0) - member.top
+        canvas.save()
+        canvas.clipRect(0, 0, member.width, member.height)
+        canvas.drawColor(Color.BLACK)
+        memberBounds.set(x, y, x + w, y + h)
+        canvas.drawBitmap(image, null, memberBounds, memberPaint)
+        canvas.restore()
+    }
+    private val memberBounds = RectF()
+    private val memberPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 200 }
+
     internal fun motionTiles(): List<TileMotion.Target> {
         return tiles.mapNotNull { tile ->
             val view = holders[tile.id] ?: return@mapNotNull null
@@ -236,11 +417,16 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     fun pin(id: String, size: String = "m") {
         if (id.isBlank()) return
         val existing = owner(id)
+        if (existing?.folder == true) {
+            if (editing) finishEdit(animate = false)
+            openFolder(existing)
+            return
+        }
         if (existing == null) commit(placement.normalize(tiles + Tile(id, size)))
         // A provider may require a tap to complete setup. Never consume that
         // first tap just to leave the editor after adding an Android widget.
         if (id.startsWith("widget:")) {
-            finishEdit()
+            finishEdit(animate = false)
             revealSelection(id)
             return
         }
@@ -267,6 +453,10 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     fun putGroup(original: Tile?, group: Tile) {
         if (original != null && original !in tiles) return
         if (group.members.any { it.isNotBlank() && !canGroup(it) && it !in original?.members.orEmpty() }) return
+        if (original != null && original.folder && folder?.group == original) {
+            changeFolder(original, group)
+            return
+        }
         val next = rules.unique(tiles.filterNot { it == original } + group, group.id, placement)
         commit(placement.normalize(next))
         edit(group.id)
@@ -287,20 +477,81 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     fun top() { scroll.scrollTo(0, 0) }
 
-    private var shake = false
+    private var driftStart = 0L
+    private var driftSecond = 0L
+    private var editProgress = 0f
+    private var editTransition: ValueAnimator? = null
+    private var exit: EditExit? = null
+
     fun edit(id: String? = null) {
-        shake = home.prefs.getBoolean("editShake",true) && !home.reducedMotion()
+        closeFolder(false)
+        if (exit != null) finishEdit(animate = false)
         val entering = !editing
         editing = true
         selected = id?.takeIf { holders.containsKey(it) }
+        if (entering) {
+            val motion = !home.reducedMotion()
+            driftStart = SystemClock.uptimeMillis()
+            driftSecond = if (motion && home.prefs.getBoolean("editShake", true))
+                home.liveMotionDuration(1000L) else 0L
+            editProgress = if (motion) 0f else 1f
+            if (motion) editTransition = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = home.liveMotionDuration(210L, valueAnimator = true)
+                interpolator = easing
+                addUpdateListener {
+                    editProgress = it.animatedValue as Float
+                    updateEditVisuals()
+                }
+                start()
+            }
+        }
         updateControls()
         grid.requestLayout()
         if (entering) onEdit(true)
     }
 
-    fun finishEdit() {
-        if (!editing) return
+    fun finishEdit(animate: Boolean = true) {
+        if (!editing || (animate && exit != null)) return
         stopDrag(false)
+        editTransition?.removeAllListeners()
+        editTransition?.cancel()
+        if (!animate || editProgress == 0f || !isShown || home.reducedMotion()) {
+            completeExit()
+            return
+        }
+        val pose = EditExit(editProgress, tools.translationY,
+            if (toolsAtTop) -height.toFloat() else toolsHeight.toFloat(),
+            offset, grid.normalMaxScroll)
+        exit = pose
+        grid.updateControls()
+        grid.updateControlAlpha()
+        editTransition = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = home.liveMotionDuration(300L, valueAnimator = true)
+            addUpdateListener {
+                pose.fraction = it.animatedValue as Float
+                editProgress = pose.progress
+                if (offset != pose.scroll) scrollToOffset(pose.scroll)
+                updateEditVisuals()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (exit === pose) completeExit()
+                }
+            })
+            start()
+        }
+    }
+
+    // A tap on a sliding control must not hit a tile underneath it.
+    override fun onInterceptTouchEvent(event: MotionEvent) = exit != null || super.onInterceptTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = exit != null || super.onTouchEvent(event)
+
+    private fun completeExit() {
+        exit = null
+        editTransition = null
+        editProgress = 0f
+        driftSecond = 0L
+        toolsAtTop = false
         editing = false
         selected = null
         if (waitingRefresh) {
@@ -339,15 +590,15 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     private fun sizePicker() {
         val tile = tiles.find { it.id == selected } ?: return
         val options = listOf(1 to 1, 2 to 2, 4 to 2, 4 to 4)
-        val labels = arrayOf("小   1 × 1", "中   2 × 2", "宽   4 × 2", "大   4 × 4")
+        val labels = arrayOf(tr("小   1 × 1"), tr("中   2 × 2"), tr("宽   4 × 2"), tr("大   4 × 4"))
         android.app.AlertDialog.Builder(context)
-            .setTitle("磁贴大小 · 拖动手柄可自定")
+            .setTitle(tr("磁贴大小 · 拖动手柄可自定"))
             .setItems(labels) { _, i ->
                 if (!editing || selected != tile.id || tile !in tiles) return@setItems
                 val (w,h) = options[i]
                 commit(placement.place(tiles, placement.resize(tile, w, h, anchor = false)))
                 revealSelection()
-            }.setNegativeButton("取消", null).show()
+            }.setNegativeButton(tr("取消"), null).show()
     }
 
     private fun sizeTouch(view: View, event: MotionEvent): Boolean {
@@ -407,7 +658,12 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     }
 
     private fun revealSelection(widgetId: String? = null) {
+        if (toolsAtTop) {
+            toolsAtTop = false
+            positionTools()
+        }
         grid.post {
+            if (exit != null) return@post
             val t = tiles.find { it.id == (widgetId ?: selected) } ?: return@post
             val start = (if (horizontal) grid.col(t.x) else grid.row(t.y)) - dp(12)
             val end = (if (horizontal) grid.col(t.x + t.cols) else grid.row(t.end)) + dp(10)
@@ -430,19 +686,27 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         (done.getChildAt(1) as TextView).setTextColor(home.accentText)
         done.getChildAt(0).invalidate()
         grid.updateControls()
+        updateEditVisuals()
+    }
+
+    private fun updateEditVisuals() {
+        tools.alpha = exit?.barAlpha ?: editProgress
+        positionTools()
+        grid.updateControlAlpha()
         for (holder in holders.values) {
             val chosen = holder.tile.id == selected
             val moving = drag?.source?.id == holder.tile.id
             holder.alpha = when {
+                inlineFolder != null && holder.tile.id != inlineFolder?.group?.id -> 1f - .52f * (inlineFolder?.expansion ?: 0f)
                 moving -> .84f
                 !editing || chosen -> 1f
-                else -> .58f
+                else -> 1f - .42f * editProgress
             }
             val size = when {
                 moving -> 1.03f
                 !editing -> 1f
-                chosen -> .98f
-                else -> .965f
+                chosen -> 1f - .02f * editProgress
+                else -> 1f - .035f * editProgress
             }
             holder.scaleX = size
             holder.scaleY = size
@@ -454,6 +718,11 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     private fun syncTiles(refresh: Boolean = false, animate: Boolean = false) {
         val shown = visibleLayout
+        folder?.let { panel ->
+            val group = shown.firstOrNull { it.id == panel.group.id }
+            if (group == null) closeFolder(false)
+            else panel.update(group, refresh)
+        }
         val wanted = shown.mapTo(HashSet()) { it.id }
         for (id in holders.keys.toList()) {
             if (id !in wanted) grid.removeView(holders.remove(id))
@@ -480,62 +749,103 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
         }
-        grid.animateChanges = animate
+        grid.animateChanges = animate && folder == null
         updateControls()
         grid.requestLayout()
     }
 
     private inner class Holder(var tile: Tile) : FrameLayout(context) {
         private val widget = tile.id.startsWith("widget:")
+        private val sink = EditPress()
+        val drift by lazy(LazyThreadSafetyMode.NONE) { TileDrift(tile.id) }
         private var downX = 0f
         private var downY = 0f
-        private val wallPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 200 }
-        private val bounds = RectF()
-        fun drawCutout(canvas: Canvas) {
-            // Each tile clips the same center-cropped image in viewport coordinates.
-            val image = cutout
-            if (image != null && !image.isRecycled) {
-                val vw = this@Board.width.toFloat()
-                val vh = this@Board.height.toFloat()
-                val scale = max(vw / image.width, vh / image.height)
-                val w = image.width * scale
-                val h = image.height * scale
-                val dx = (vw - w) * .5f - left + scroll.scrollX
-                val dy = (vh - h) * .5f - top + scroll.scrollY
-                bounds.set(dx, dy, dx + w, dy + h)
-                canvas.save()
-                canvas.clipRect(0, 0, width, height)
-                // Preserve the dark backing below translucent art in both themes.
-                canvas.drawColor(Color.BLACK)
-                canvas.drawBitmap(image, null, bounds, wallPaint)
-                canvas.restore()
+        private var tilt: TileTilt? = null
+        private val transform by lazy { Matrix() }
+        private var pressure = 0f
+        private var returnTilt: ValueAnimator? = null
+
+        private fun clearTilt() {
+            returnTilt?.cancel()
+            returnTilt = null
+            if (pressure != 0f) {
+                pressure = 0f
+                invalidate()
             }
         }
 
+        private fun tiltAt(event: MotionEvent) {
+            val plane = tilt ?: TileTilt().also { tilt = it }
+            plane.touch(event.x, event.y, width, height)
+            pressure = 1f
+            invalidate()
+        }
+        private fun startTilt(event: MotionEvent, timeout: Long) {
+            if (!home.reducedMotion()) {
+                sink.begin(event.downTime, timeout)
+                if (home.prefs.getBoolean("pressTilt", true)) tiltAt(event)
+            }
+            invalidate()
+        }
+        private fun endDepth(animate: Boolean) {
+            if (!sink.active) return
+            if (animate) sink.release(SystemClock.uptimeMillis(), home.liveMotionDuration(185L))
+            else sink.cancel()
+            invalidate()
+        }
+
+        private fun liftTilt() {
+            if (pressure == 0f) return
+            returnTilt = ValueAnimator.ofFloat(pressure, 0f).apply {
+                duration = home.liveMotionDuration(100L, valueAnimator = true)
+                interpolator = easing
+                addUpdateListener {
+                    pressure = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+        fun drawCutout(canvas: Canvas) = paintCutout(canvas, this)
+
         override fun dispatchDraw(canvas: Canvas) {
+            // Draw the cutout and live face as one plane. Leave the holder's hit
+            // rectangle and the launch wave's own animation matrix untouched.
+            val now = SystemClock.uptimeMillis()
+            val depth = sink.depth(now)
+            val tiltAmount = if (editing) 0f else pressure * (1f - depth)
+            val transformed = tiltAmount > 0f || depth > 0f
+            if (transformed) {
+                canvas.save()
+                canvas.translate(width * .5f, height * .5f)
+                if (depth > 0f) {
+                    val scale = 1f - .10f * depth
+                    canvas.scale(scale, scale)
+                }
+                if (tiltAmount > 0f) {
+                    val plane = requireNotNull(tilt)
+                    plane.project(width, height, tiltAmount)
+                    transform.setValues(plane.matrix)
+                    canvas.concat(transform)
+                }
+                canvas.translate(width * -.5f, height * -.5f)
+            }
             if ((getChildAt(0) as? StackFace)?.turning != true) drawCutout(canvas)
             // Widget content is provided by another app. Paint the same tile underneath it.
-            if (widget) canvas.drawColor(home.tileColor(accent))
-            // Only the face moves. Wallpaper, edit handles and hit areas stay anchored.
-            val wiggle = editing && shake && !widget && drag == null && sizing == null &&
-                tile.id != selected && windowVisibility == VISIBLE && hasWindowFocus()
-            if (wiggle) {
-                val angle = (android.os.SystemClock.uptimeMillis() % 480L) * Math.PI / 240 + (tile.id.hashCode() and 7)
-                canvas.save()
-                canvas.rotate((kotlin.math.sin(angle) * .88).toFloat(), width / 2f, height / 2f)
+            if (widget) {
+                // drawColor fills the clip, even when the widget is tilted.
+                widgetFill.color = home.tileColor(accent)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), widgetFill)
             }
             super.dispatchDraw(canvas)
-            if (wiggle) {
-                canvas.restore()
-                postInvalidateOnAnimation()
-            }
-            // The touch tint ends before the shared 3D transition takes over.
-            if (tracking && !editing && !held && !swiping && musicPress == null) canvas.drawColor(0x19000000)
+            if (sink.changing(now)) postInvalidateOnAnimation()
+            if (transformed) canvas.restore()
+            else if (tracking && !editing && !held && !swiping && musicPress == null) canvas.drawColor(0x19000000)
         }
         private var initialScroll = 0
         private var held = false
         private var tracking = false
-        private var editingAtDown = false
+        private var pressMode = TilePress.NORMAL
         private var stackReady = false
         private var readyAt = 0L
         private var swiping = false
@@ -561,29 +871,23 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         // Leave interception enabled until a stationary press has been confirmed.
         // A normal scroll or page swipe cancels the child before this callback.
         private val armStack = Runnable {
-            if (!tracking || held || editing || editingAtDown || !tile.stack || !isShown ||
+            if (!tracking || held || editing || pressMode != TilePress.NORMAL || !tile.stack || !isShown ||
                 offset != initialScroll || !hasWindowFocus()) return@Runnable
             stackReady = true
             parent.requestDisallowInterceptTouchEvent(true)
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                startAnimation(ScaleAnimation(1f, .965f, 1f, .965f,
-                    Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f).apply {
-                    duration = 75
-                    interpolator = easing
-                    fillAfter = true
-                })
-            }
         }
         private fun disarmStack() {
             removeCallbacks(armStack)
             if (!stackReady) return
             stackReady = false
-            clearAnimation()
         }
         private val hold = Runnable {
-            if (tracking && drag == null && !editingAtDown) {
+            if (tracking && !held && drag == null && sizing == null && exit == null &&
+                isShown && hasWindowFocus() && initialScroll == offset &&
+                pressMode == TilePress.begin(editing, selected == tile.id)) {
                 disarmStack()
+                clearTilt()
                 held = true
                 cancelMusic()
                 parent.requestDisallowInterceptTouchEvent(true)
@@ -601,6 +905,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
             setOnLongClickListener {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                // Keep a stationary hold under the finger even on the last visible row.
+                toolsAtTop = !horizontal && top - scroll.scrollY > scroll.height - toolsHeight - dp(42)
                 edit(tile.id)
                 true
             }
@@ -611,12 +917,18 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         // RemoteViews buttons and lists may own DOWN and disallow interception.
         // Watch the stream before it is dispatched, leaving normal gestures alone.
         private var widgetDown: MotionEvent? = null
+        private fun holdDelay() = if (tile.stack) STACK_EDIT_MS
+            else ViewConfiguration.getLongPressTimeout().toLong().coerceIn(350L, 500L)
         private val widgetHold = Runnable {
             val down = widgetDown ?: return@Runnable
             widgetDown = null
+            clearTilt()
             try {
                 if (editing || drag != null || sizing != null || !isShown || !hasWindowFocus() ||
-                    offset != initialScroll) return@Runnable
+                    offset != initialScroll) {
+                    endDepth(false)
+                    return@Runnable
+                }
                 // End the child's press now, even if the finger lifts without moving.
                 // The next MOVE/UP then belongs to the same holder as a normal tile drag.
                 down.action = MotionEvent.ACTION_CANCEL
@@ -628,11 +940,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
         }
 
-        private fun cancelWidgetHold() {
+        private fun cancelWidgetHold(lift: Boolean = false) {
             val down = widgetDown ?: return
             removeCallbacks(widgetHold)
             widgetDown = null
             down.recycle()
+            endDepth(lift)
+            if (lift) liftTilt() else clearTilt()
         }
 
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -641,15 +955,23 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         cancelWidgetHold()
-                        if (!editing && drag == null && event.pointerCount == 1) {
+                        clearTilt()
+                        if (!editing && drag == null && sizing == null && event.pointerCount == 1) {
                             initialScroll = offset
                             widgetDown = MotionEvent.obtainNoHistory(event)
-                            val delay = ViewConfiguration.getLongPressTimeout().toLong().coerceIn(350L, 500L)
+                            val delay = holdDelay()
+                            startTilt(event, delay)
                             handler.postAtTime(widgetHold, event.downTime + delay)
                         }
                     }
-                    MotionEvent.ACTION_MOVE -> if (down != null && (event.pointerCount != 1 ||
-                        max(abs(event.rawX - down.rawX), abs(event.rawY - down.rawY)) > slop)) cancelWidgetHold()
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> if (down != null) {
+                        val moved = max(abs(event.rawX - down.rawX), abs(event.rawY - down.rawY)) > slop
+                        when {
+                            moved || offset != initialScroll || event.pointerCount != 1 -> cancelWidgetHold()
+                            event.actionMasked == MotionEvent.ACTION_UP -> cancelWidgetHold(lift = true)
+                            pressure > 0f -> tiltAt(event)
+                        }
+                    }
                     else -> cancelWidgetHold()
                 }
             }
@@ -657,7 +979,12 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         }
 
         override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-            if (!hasWindowFocus) cancelWidgetHold()
+            if (!hasWindowFocus) {
+                cancelWidgetHold()
+                clearTilt()
+                endDepth(false)
+                if (tracking && !held && !swiping) releasePress()
+            }
             super.onWindowFocusChanged(hasWindowFocus)
         }
 
@@ -668,7 +995,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             tracking = true
             held = false
             swiping = false
-            editingAtDown = editing
+            pressMode = TilePress.begin(editing, selected == tile.id)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -676,18 +1003,23 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             if (widget && !editing) return true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (drag != null) return false
+                    if (drag != null || sizing != null) return false
+                    clearTilt()
                     beginPress(event)
                     if (tile.stack) (getChildAt(0) as? StackFace)?.finishTurn()
-                    if (editing) parent.requestDisallowInterceptTouchEvent(true)
-                    else {
+                    if (pressMode.capturesDown) parent.requestDisallowInterceptTouchEvent(true)
+                    else if (editing) {
+                        // Allow ScrollView to claim the gesture until a stationary hold.
+                        handler.postAtTime(hold, event.downTime + pressMode.delay(holdDelay()))
+                    } else {
+                        val delay = holdDelay()
                         if (tile.stack) {
                             readyAt = event.eventTime + STACK_READY_MS
                             handler.postAtTime(armStack, readyAt)
-                            handler.postAtTime(hold, event.eventTime + STACK_EDIT_MS)
-                        } else postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong().coerceIn(350L, 500L))
+                        }
+                        handler.postAtTime(hold, event.downTime + delay)
                         musicPress = musicButtons()?.press(event.x,event.y)
-                        if (musicPress == null) invalidate()
+                        if (musicPress == null) startTilt(event, delay)
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -695,11 +1027,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
                     val moved = max(abs(dx), abs(dy)) > slop
+                    if (!moved && pressure > 0f) tiltAt(event)
                     if (drag == null && (moved || swiping)) {
                         cancelMusic()
                         removeCallbacks(hold)
-                        if (held || editingAtDown) {
-                            if (selected != tile.id) edit(tile.id)
+                        endDepth(held)
+                        clearTilt()
+                        if (pressMode.canDrag(held) && editing && selected == tile.id) {
                             animate().cancel()
                             drag = Drag(tile, downX, downY, initialScroll)
                             updateControls()
@@ -720,11 +1054,12 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                     val dy = event.rawY - downY
                     val distance = max(abs(dx), abs(dy))
                     val slide = tracking && (swiping || (stackReady && distance > slop && event.eventTime >= readyAt))
-                    val click = tracking && !held && drag == null && !slide && distance <= slop
+                    val click = tracking && pressMode.canTap(held) && drag == null && !slide && distance <= slop &&
+                        pressMode == TilePress.begin(editing, selected == tile.id)
                     val button = musicPress
                     musicPress = null
                     if (drag != null) updateDrag(event.rawX, event.rawY)
-                    releasePress()
+                    releasePress(lift = click)
                     if (button != null) {
                         if (click && distance <= slop) button.release(event.x,event.y) else button.cancel()
                     }
@@ -737,7 +1072,6 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                             (getChildAt(0) as? TileFace)?.showWeatherDetails(event.x, event.y) == true
                         if (!details) performClick()
                     }
-                    else if (held) revealSelection()
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                     if (swiping) (getChildAt(0) as? StackFace)?.cancelSwipe()
@@ -748,7 +1082,9 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             return true
         }
 
-        private fun releasePress() {
+        private fun releasePress(lift: Boolean = false) {
+            endDepth(lift || held)
+            if (lift) liftTilt() else clearTilt()
             cancelMusic()
             disarmStack()
             tracking = false
@@ -758,6 +1094,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         }
 
         override fun onDetachedFromWindow() {
+            sink.cancel()
+            clearTilt()
             cancelWidgetHold()
             cancelMusic()
             disarmStack()
@@ -897,6 +1235,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        folderMotion?.end()
+        editTransition?.end()
         stopDrag(false)
         super.onDetachedFromWindow()
     }
@@ -912,17 +1252,17 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     private inner class Grid : ViewGroup(context) {
         private val gear = Symbol("settings").apply {
-            contentDescription = "桌面设置"
+            contentDescription = tr("桌面设置")
             isFocusable = true
             setOnClickListener { onSettings() }
         }
         private val apps = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             isFocusable = true
-            contentDescription = "所有应用"
+            contentDescription = tr("所有应用")
             setOnClickListener { onApps() }
             addView(TextView(context).apply {
-                text = "所有应用"
+                text = tr("所有应用")
                 textSize = 17f
                 setTextColor(palette.foreground)
                 setPadding(0, 0, dp(10), 0)
@@ -940,13 +1280,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         }
 
         private val empty = TextView(context).apply {
-            text = "向左滑动，长按应用即可固定到开始屏幕"
+            text = tr("向左滑动，长按应用即可固定到开始屏幕")
             textSize = 16f
             setTextColor(palette.muted)
             gravity = Gravity.CENTER
         }
         private val remove = TileHandle(home, TileHandle.Action.REMOVE).apply {
-            contentDescription = "取消固定"
+            contentDescription = tr("取消固定")
             isFocusable = true
             translationZ = dp(6).toFloat()
             setOnClickListener {
@@ -958,7 +1298,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
         }
         private val resize = TileHandle(home, TileHandle.Action.RESIZE).apply {
-            contentDescription = "拖动调整大小，轻点选择预设尺寸"
+            contentDescription = tr("拖动调整大小，轻点选择预设尺寸")
             isFocusable = true
             translationZ = dp(6).toFloat()
             setOnClickListener { sizePicker() }
@@ -979,6 +1319,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         private var topInset = 0
         private var gap = 0
         private var footerY = 0
+        private var breakAt: FolderLayout? = null
+        private var layoutSource: List<Tile>? = null
+        private var bandStart = 0
+        private var bandLength = 0
+        private var reveal = 0
+        var normalMaxScroll = 0
+            private set
         private var downX = 0f
         private var downY = 0f
         var rowCount = 0
@@ -1001,12 +1348,21 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         fun updateControls() {
             val handles = if (editing && selected != null && drag == null) VISIBLE else GONE
             remove.contentDescription = if (selected?.let { holders[it]?.tile?.stack } == true)
-                "移除当前应用或取消固定聚合磁贴" else "取消固定"
+                tr("移除当前应用或取消固定聚合磁贴") else tr("取消固定")
             remove.visibility = if (sizing?.moved == true) GONE else handles
             resize.visibility = handles
-            gear.visibility = if (editing) GONE else VISIBLE
+            gear.visibility = if (editing && exit == null) GONE else VISIBLE
             apps.visibility = gear.visibility
-            empty.visibility = if (!editing && tiles.isEmpty()) VISIBLE else GONE
+            empty.visibility = if (tiles.isEmpty()) gear.visibility else GONE
+        }
+
+        fun updateControlAlpha() {
+            remove.alpha = editProgress
+            resize.alpha = editProgress
+            val footerAlpha = exit?.fraction ?: if (editing) 0f else 1f
+            gear.alpha = footerAlpha
+            apps.alpha = footerAlpha
+            empty.alpha = footerAlpha
         }
 
         fun col(x: Int) = margin + (x * step).roundToInt()
@@ -1016,15 +1372,55 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 MeasureSpec.makeMeasureSpec(max(1, h), MeasureSpec.EXACTLY))
         }
 
+        fun folderScroll(panel: FolderPanel, origin: Int): Int {
+            if (panel.measuredWidth == 0 || viewport <= 0) return origin
+            val safe = if (horizontal) 0 else home.boardControlsInset
+            val last = bandStart + bandLength + margin - viewport
+            return max(origin, last).coerceAtMost(bandStart - safe - dp(8)).coerceAtLeast(0)
+        }
+
+        fun desktopTarget(panel: FolderPanel, id: String, rawX: Float, rawY: Float): Tile {
+            getLocationOnScreen(location)
+            val x = rawX - location[0]
+            val y = rawY - location[1]
+            val below = (if (horizontal) x else y) > bandStart + bandLength
+            val col = ((x - margin - (if (below && horizontal) bandLength else 0)) / step - 1).roundToInt()
+            val row = ((y - topInset - (if (below && !horizontal) bandLength else 0)) / step - 1).roundToInt()
+            // A drop on the title strip pins to the first vacancy.
+            if (!horizontal && y in bandStart.toFloat()..(bandStart + panel.headerHeight).toFloat()) return Tile(id)
+            return placement.clamp(Tile(id, x = col, y = row))
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = availableWidth
             val h = availableHeight
             val metrics = format.metrics(w, h, density)
             margin = metrics.margin
             gap = metrics.gap
-            topInset = if (horizontal) margin else dp(12)
+            topInset = if (horizontal || home.statusBarHidden) margin else dp(12)
             step = metrics.step
             val shown = visibleLayout
+            val panel = inlineFolder
+            var extra = 0
+            if (panel != null) {
+                val layout = breakAt?.takeIf { layoutSource === shown } ?:
+                    FolderLayout(shown, panel.group, format.lanes, horizontal).also {
+                        breakAt = it
+                        layoutSource = shown
+                    }
+                bandStart = if (horizontal) col(layout.cut) else row(layout.cut)
+                panel.anchor = if (horizontal) row(panel.group.y) - topInset + (panel.group.rows * step - gap) / 2f
+                    else col(panel.group.x) - margin + (panel.group.cols * step - gap) / 2f
+                panel.measurePanel(if (horizontal) h - dp(format.footerDp) - 2 * margin else w - 2 * margin, gap, step)
+                bandLength = (if (horizontal) panel.measuredWidth else panel.measuredHeight) + gap
+                reveal = (bandLength * panel.expansion).roundToInt()
+                extra = reveal + (layout.extra * step * panel.expansion).roundToInt()
+            } else {
+                layoutSource = null
+                breakAt = null
+                bandLength = 0
+                reveal = 0
+            }
             val occupied = shown.maxOfOrNull { if (horizontal) it.x + it.cols else it.end } ?: 0
             val length = if (editing) max(occupied + 5, ceil((if (horizontal) w else h) / step).toInt() + 3) else occupied
             colCount = if (horizontal) length else format.lanes
@@ -1036,12 +1432,15 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             resize.exact(dp(42), dp(42))
             empty.exact(w - margin * 2, dp(122))
             if (horizontal) {
-                setMeasuredDimension(max(w, col(colCount) - gap + margin), h)
+                normalMaxScroll = max(0, col(occupied) - gap + margin - w)
+                setMeasuredDimension(max(w, col(colCount) - gap + margin + extra), h)
             } else {
                 gear.exact(dp(46), dp(61))
                 apps.exact(min(w - dp(65), dp(198)), dp(61))
-                footerY = if (tiles.isEmpty() && !editing) empty.measuredHeight else row(rowCount) - gap
-                setMeasuredDimension(w, footerY + if (editing) dp(12) else dp(73))
+                // Fade the footer into its normal row while the extra edit rows still exist.
+                footerY = (if (tiles.isEmpty()) empty.measuredHeight else row(occupied) - gap) + extra
+                normalMaxScroll = max(0, footerY - extra + dp(73) - h)
+                setMeasuredDimension(w, if (editing) row(rowCount) - gap + dp(12) else footerY + dp(73))
             }
         }
 
@@ -1050,10 +1449,18 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val panel = inlineFolder
+            if (panel != null) {
+                panel.at(if (horizontal) bandStart else margin, if (horizontal) topInset else bandStart)
+                panel.reveal(reveal)
+            }
             for ((_, v) in holders) {
                 val t = v.tile
-                val x = col(t.x)
-                val y = row(t.y)
+                val shift = breakAt?.shifts?.get(t.id)?.let {
+                    reveal + (it * step * (panel?.expansion ?: 0f)).roundToInt()
+                } ?: 0
+                val x = col(t.x) + if (horizontal) shift else 0
+                val y = row(t.y) + if (horizontal) 0 else shift
                 val oldX = v.x
                 val oldY = v.y
                 val earlier = v.width > 0 && v.height > 0
@@ -1071,16 +1478,66 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 gear.at(max(0, margin - dp(9)), footerY)
                 apps.at(width - margin - apps.measuredWidth, footerY)
             }
-            val active = selected?.let { holders[it] }
-            if (active != null && editing) {
-                val x = min(width - remove.measuredWidth, active.right - dp(27))
-                remove.at(x, max(0, active.top - dp(12)))
-                resize.at(x, active.bottom - dp(30))
+            placeHandles()
+        }
+
+        // Preserve the scroll position. Move only the controls if the toolbar or
+        // the physical camera would cover a corner of the selected tile.
+        fun placeHandles() {
+            if (!editing || drag != null) return
+            val active = selected?.let { holders[it] } ?: return
+            val side = remove.measuredWidth
+            val top = scroll.scrollY
+            if (toolsAtTop && exit == null) {
+                if (active.top - top < scroll.height - toolsHeight - side * 2) toolsAtTop = false
+                positionTools()
             }
+            val x = min(width - side, active.right - dp(27))
+            val y = max(0, active.top - dp(12))
+            val bottom = active.bottom - dp(30)
+            if (!inView(active) || sizing != null) {
+                remove.at(x, y)
+                resize.at(x, bottom)
+                return
+            }
+            val bar = if (toolsAtTop) 0 else toolsHeight
+            val last = top + (scroll.height - bar - side).coerceAtLeast(0)
+            val resizeY = bottom.coerceIn(top, last)
+            val removeY = min(y, resizeY - side).coerceAtLeast(top)
+            val crowded = resizeY - removeY < side
+            val removeX = if (crowded) (x - side).coerceAtLeast(0) else x
+            remove.at(avoidCamera(removeX, removeY, side), removeY)
+            resize.at(avoidCamera(x, resizeY, side), resizeY)
+        }
+
+        private fun avoidCamera(x: Int, y: Int, side: Int): Int {
+            if (android.os.Build.VERSION.SDK_INT < 28) return x
+            val cutout = rootWindowInsets?.displayCutout ?: return x
+            if (y - scroll.scrollY >= cutout.safeInsetTop) return x
+            getLocationOnScreen(location)
+            val left = x + location[0]
+            val top = y + location[1]
+            for (hole in cutout.boundingRects) {
+                if (!hole.intersects(left, top, left + side, top + side)) continue
+                val before = hole.left - side - dp(2)
+                val after = hole.right + dp(2)
+                val preferLeft = left - before <= after - left
+                val minX = location[0] + scroll.scrollX
+                val maxX = minX + scroll.width - side
+                return (if (before >= minX && (preferLeft || after > maxX)) before else after)
+                    .coerceIn(minX, maxX.coerceAtLeast(minX)) - location[0]
+            }
+            return x
+        }
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            val panel = inlineFolder ?: return false
+            return event.actionMasked == MotionEvent.ACTION_DOWN && (folderMotion != null ||
+                event.x < panel.left || event.x >= panel.right || event.y < panel.top || event.y >= panel.bottom)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (!editing) return false
+            if (!editing && inlineFolder == null) return false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
@@ -1088,7 +1545,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (max(abs(downX - event.x), abs(downY - event.y)) <= slop) {
-                        finishEdit()
+                        if (inlineFolder != null) closeFolder() else finishEdit()
                     }
                 }
             }
@@ -1105,6 +1562,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             pen.strokeWidth = density
             pen.pathEffect = dash
             pen.color = if (palette.light) 0x52000000 else 0x52FFFFFF
+            pen.alpha = (pen.alpha * editProgress).roundToInt()
             for (y in rows) {
                 for (x in cols) {
                     if (shown.any { x >= it.x && x < it.x + it.cols && y >= it.y && y < it.end }) continue
@@ -1114,7 +1572,39 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
         }
 
+        private var driftTime = 0.0
+        private var driftAmount = 0f
+        private var drifting = false
+
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            if (editing) invalidate()
+        }
+
+        // Offset the complete rendered tile, including a widget or wallpaper,
+        // without touching the drag translations, hit rectangle or grid geometry.
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (driftAmount == 0f || child !is Holder || child.tile.id == selected || !inView(child))
+                return super.drawChild(canvas, child, drawingTime)
+            val path = child.drift
+            canvas.save()
+            canvas.translate(path.x(driftTime) * driftAmount, path.y(driftTime) * driftAmount)
+            val result = super.drawChild(canvas, child, drawingTime)
+            canvas.restore()
+            drifting = true
+            return result
+        }
+
         override fun dispatchDraw(canvas: Canvas) {
+            drifting = false
+            driftAmount = 0f
+            if (editing && driftSecond > 0L &&
+                windowVisibility == VISIBLE && hasWindowFocus() && isShown) {
+                // Let neighbours float throughout a drag. On exit shrink the last
+                // drawn offset to zero instead of following another arc.
+                if (exit == null) driftTime = (SystemClock.uptimeMillis() - driftStart) / driftSecond.toDouble()
+                driftAmount = editProgress * density
+            }
             // The landing outline must be legible over an opaque face even when exactly aligned.
             if (drag != null) super.dispatchDraw(canvas)
             if (editing) {
@@ -1130,12 +1620,13 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                         pen.pathEffect = dash
                     }
                     pen.color = palette.foreground
+                    pen.alpha = (pen.alpha * editProgress).roundToInt()
                     pen.strokeWidth = 2f * density
                     canvas.drawRect(box, pen)
                 }
             }
             drag?.merge?.let { dest ->
-                val label = if (dest.folder) "松手加入文件夹" else "松手创建文件夹"
+                val label = if (dest.folder) tr("松手加入文件夹") else tr("松手创建文件夹")
                 val w = sizeInk.measureText(label) + dp(22)
                 val x = (box.centerX() - w/2).coerceIn(scroll.scrollX.toFloat(), scroll.scrollX + (scroll.width - w).coerceAtLeast(0f))
                 val y = if (box.top - dp(37) > scroll.scrollY) box.top - dp(37) else box.top + dp(4)
@@ -1145,6 +1636,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 canvas.drawText(label, x + w/2, y + dp(21), sizeInk)
             }
             if (drag == null) super.dispatchDraw(canvas)
+            if (drifting && exit == null) postInvalidateOnAnimation()
             sizing?.target?.let { t ->
                 val left = col(t.x).toFloat()
                 val top = row(t.y).toFloat()

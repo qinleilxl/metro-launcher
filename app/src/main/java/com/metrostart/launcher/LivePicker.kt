@@ -30,13 +30,13 @@ private class LiveSample(private val home: HomeActivity) : View(home) {
     private var week = ""
     init {
         setBackgroundColor(home.accent)
-        contentDescription = "重播换面动画"
+        contentDescription = tr("重播换面动画")
         press { replay(style) }
     }
     fun replay(next: String) {
         val date = LocalDate.now()
         day = date.dayOfMonth.toString()
-        week = "星期" + "一二三四五六日"[date.dayOfWeek.value - 1]
+        week = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, I18n.locale)
         style = next
         duration = if (style == "none") 0L else home.liveMotionDuration(LiveTransition.duration(style))
         start = SystemClock.uptimeMillis()
@@ -69,9 +69,9 @@ internal fun HomeActivity.livePicker(initial: String, onPick: (String) -> Unit) 
     val page = column().apply {
         setBackgroundColor(palette.background)
         pad(16, 10)
-        addView(label("动态磁贴动画", 23), FILL, dp(45))
+        addView(label(tr("动态磁贴动画"), 23), FILL, dp(45))
         addView(sample, LinearLayout.LayoutParams(dp(104), dp(104)).apply { gravity = Gravity.CENTER })
-        addView(label("点磁贴重播  ·  无动画时内容仍会更新", 13, palette.muted)
+        addView(label(tr("点磁贴重播  ·  无动画时内容仍会更新"), 13, palette.muted)
             .apply { gravity = Gravity.CENTER; pad(0, 9) }, FILL, AUTO)
     }
     val choices = column()
@@ -99,8 +99,8 @@ internal fun HomeActivity.livePicker(initial: String, onPick: (String) -> Unit) 
         choices.addView(line)
     }
     page.addView(ScrollView(this).apply { addView(choices) }, FILL, AUTO)
-    val dialog = AlertDialog.Builder(this).setView(page).setNegativeButton("取消", null)
-        .setPositiveButton("应用") { _, _ -> onPick(selection) }.create()
+    val dialog = AlertDialog.Builder(this).setView(page).setNegativeButton(tr("取消"), null)
+        .setPositiveButton(tr("确定")) { _, _ -> onPick(selection) }.create()
     dialog.show()
     sample.post { select(selection) }
 }

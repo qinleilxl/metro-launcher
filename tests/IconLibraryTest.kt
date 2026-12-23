@@ -1,6 +1,16 @@
 package com.metrostart.launcher
 
 fun main() {
+    check(IconLibrary.paired(IconLibrary.FOREGROUND, "adaptive", true))
+    check(!IconLibrary.paired(IconLibrary.FOREGROUND, "accent", true))
+    check(!IconLibrary.paired(IconLibrary.ORIGINAL, "adaptive", true))
+    check(!IconLibrary.paired(null, "adaptive", true))
+    check(!IconLibrary.paired(IconLibrary.FOREGROUND, "adaptive", false))
+    for (background in listOf("custom", "picture", "original", "adaptive"))
+        check(IconLibrary.drawerBackground(background))
+    for (background in listOf(null, "default", "accent", "transparent", "unknown"))
+        check(!IconLibrary.drawerBackground(background))
+    check(IconLibrary.resolve("com.openai.chatgpt", null, true)?.key == "chatgpt")
     val all = IconLibrary.all
     check(all.size == all.map { it.key }.toSet().size)
     val packages = mutableSetOf<String>()

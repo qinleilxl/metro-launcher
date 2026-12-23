@@ -4,6 +4,14 @@ package com.metrostart.launcher
  * A group owns each of its members, including the hidden faces. Widget instances
  * and non-app tools have their own ids and never compete with their host apps. */
 internal class TileRules(private val key: (String) -> String) {
+    /** Resolve aliases and hidden members once per list refresh, not on every bind. */
+    fun faceIds(tiles: List<Tile>): Map<String, String> = buildMap {
+        for (tile in tiles) {
+            if (tile.simple) put(key(tile.id), tile.id)
+            else for (id in tile.members) if (id.isNotBlank()) put(key(id), id)
+        }
+    }
+
     fun owner(tiles: List<Tile>, id: String): Tile? {
         val wanted = key(id)
         return tiles.firstOrNull { tile ->

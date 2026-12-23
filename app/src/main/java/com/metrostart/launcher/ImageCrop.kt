@@ -32,6 +32,12 @@ internal object ArtworkKey {
 
 internal data class IconBounds(val left: Int, val top: Int, val side: Int)
 
+/** Each adaptive layer uses a square viewport, including on wide or tall tiles. */
+internal fun backgroundBounds(width: Int, height: Int): IconBounds {
+    val side = maxOf(width, height)
+    return IconBounds((width - side) / 2, (height - side) / 2, side)
+}
+
 internal fun foregroundBounds(pixels: IntArray, size: Int): IconBounds? {
     var left = size
     var top = size

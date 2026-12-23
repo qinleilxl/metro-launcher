@@ -92,7 +92,7 @@ class MetroGestures : AccessibilityService() {
         runCatching { unregisterReceiver(screen) }
         runCatching { contentResolver.unregisterContentObserver(navMode) }
         handler.removeCallbacks(reposition)
-        if (!NavigationBar(this).restore()) toast("请在系统导航设置中恢复三键")
+        if (!NavigationBar(this).restore()) toast(tr("请在系统导航设置中恢复三键"))
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -158,7 +158,7 @@ class MetroGestures : AccessibilityService() {
         } catch (_: RuntimeException) {
             removeEdges()
             NavigationBar(this).restore()
-            toast("系统未允许边缘手势，请保留三键导航")
+            toast(tr("系统未允许边缘手势，请保留三键导航"))
         }
     }
 
@@ -171,7 +171,7 @@ class MetroGestures : AccessibilityService() {
         }
         if (!runCatching { performGlobalAction(id) }.getOrDefault(false)) {
             if (NavigationBar(this).pending()) NavigationBar(this).restore()
-            toast("系统未响应，请检查导航方式")
+            toast(tr("系统未响应，请检查导航方式"))
         }
     }
 

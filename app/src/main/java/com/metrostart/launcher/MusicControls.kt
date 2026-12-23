@@ -13,9 +13,9 @@ internal class MusicControls(private val face:TileFace,val row:MusicRow) {
     private fun supported(a:MusicAction)=face.player?.supports(a)==true
 
     private fun description(a:MusicAction)=when(a) {
-        MusicAction.PREVIOUS -> "上一首"
-        MusicAction.NEXT -> "下一首"
-        MusicAction.TOGGLE -> if(face.player?.playing==true)"暂停" else "播放"
+        MusicAction.PREVIOUS -> tr("上一首")
+        MusicAction.NEXT -> tr("下一首")
+        MusicAction.TOGGLE -> if(face.player?.playing==true)tr("暂停") else tr("播放")
     }
     private fun id(a:MusicAction)=when(a) {
         MusicAction.PREVIOUS -> R.id.music_previous
@@ -40,10 +40,10 @@ internal class MusicControls(private val face:TileFace,val row:MusicRow) {
         if(home.board.editing || face.buttons!==this)return
         val player=face.player?:return
         if(!supported(action)){
-            home.toast("当前播放器不支持${description(action)}")
+            home.toast(tr("当前播放器不支持{0}", description(action)))
             return
         }
-        if(!player.send(home,action))home.toast("播放器暂时无法响应")
+        if(!player.send(home,action))home.toast(tr("播放器暂时无法响应"))
     }
 
     private fun hit(x:Float,y:Float):MusicAction? {

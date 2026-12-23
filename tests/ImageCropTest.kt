@@ -16,6 +16,10 @@ fun main() {
     for (w in 1..6) for (h in 1..6) {
         val width = 63*w-7
         val height = 63*h-7
+        val (left, top, side) = backgroundBounds(width, height)
+        check(side == maxOf(width, height))
+        check(left <= 0 && top <= 0 && left + side >= width && top + side >= height)
+        check(abs(2*left + side - width) <= 1 && abs(2*top + side - height) <= 1)
         for ((iw, ih) in listOf(1200 to 1200, 1280 to 300, 320 to 1280, 1 to 1)) {
             for (zoom in listOf(100, 175, 300)) for (x in listOf(0, 50, 100)) for (y in listOf(0, 50, 100)) {
                 val rect = ImageCrop(zoom,x,y).frame(iw,ih,width,height)
@@ -45,5 +49,5 @@ fun main() {
     pixels[63] = -1
     val bounds = checkNotNull(foregroundBounds(pixels,size))
     check(bounds.top == 0 && bounds.left + bounds.side == size)
-    println("PASS: artwork keys, icon overrides, transparent foreground bounds and cover crops for 36 spans.")
+    println("PASS: artwork keys, icon overrides, adaptive background and foreground bounds, cover crops for 36 spans.")
 }

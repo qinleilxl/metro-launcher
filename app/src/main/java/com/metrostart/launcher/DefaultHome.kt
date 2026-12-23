@@ -35,7 +35,7 @@ internal fun HomeActivity.homeCaption() = homeStatus().summary
 private fun HomeActivity.openHomeSettings() {
     val intent = systemPanel(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
     if (intent != null && runCatching { startActivity(intent) }.isSuccess) return
-    toast("请在系统设置中搜索「默认应用」，选择桌面")
+    toast(tr("请在系统设置中搜索「默认应用」，选择桌面"))
     external(Intent(Settings.ACTION_SETTINGS))
 }
 
@@ -69,7 +69,7 @@ internal fun HomeActivity.consumeGuideVisit(): GuideReturn {
 internal fun HomeActivity.openSystemGestures() {
     if (!compatibleOS || NavigationBar(this).pending() || NavigationAccess.busy) return
     val intent = navigationPanel()
-    if (intent == null) toast("请在设置中搜索「系统导航方式」")
+    if (intent == null) toast(tr("请在设置中搜索「系统导航方式」"))
     recordGuideVisit(true)
     if (intent != null && runCatching { startActivity(intent) }.isSuccess) return
     if (!external(Intent(Settings.ACTION_SETTINGS))) consumeGuideVisit()
@@ -81,7 +81,7 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
     val bar = NavigationBar(this)
     val panel = column().apply { setBackgroundColor(palette.panel); pad(21, 15) }
     val scroll = ScrollView(this).apply { addView(panel) }
-    val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("完成", null).create()
+    val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton(tr("完成"), null).create()
     var attempted = afterNavigation
     var showHomeList = false
     fun action(s: String, primary: Boolean = false, click: () -> Unit) {
@@ -107,56 +107,56 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
         val mode = SystemNavigation.read(bar.read())
         val route = XiaomiStep.next(state, mode, attempted, bar.pending())
         panel.removeAllViews()
-        panel.addView(if (navigationOnly) settingsHeading("手势导航", ::gestureHelp)
-            else settingsHeading("默认桌面", ::homeHelp), FILL, AUTO)
+        panel.addView(if (navigationOnly) settingsHeading(tr("手势导航"), ::gestureHelp)
+            else settingsHeading(tr("默认桌面"), ::homeHelp), FILL, AUTO)
         val recover = family == DeviceFamily.XIAOMI && route == XiaomiStep.RESTORE_BUTTONS
         val summary = when {
             family != DeviceFamily.XIAOMI -> state.summary
-            route == XiaomiStep.MANAGED -> "请先恢复三键再更改桌面或导航方式"
-            recover -> "请先选回经典导航键，再选择 Metro"
+            route == XiaomiStep.MANAGED -> tr("请先恢复三键再更改桌面或导航方式")
+            recover -> tr("请先选回经典导航键，再选择 Metro")
             !state.selected -> state.summary
-            mode == SystemNavigation.GESTURES -> "当前默认桌面为 Metro · 系统手势"
-            mode == SystemNavigation.BUTTONS -> "当前默认桌面为 Metro · 经典导航键"
+            mode == SystemNavigation.GESTURES -> tr("当前默认桌面为 Metro · 系统手势")
+            mode == SystemNavigation.BUTTONS -> tr("当前默认桌面为 Metro · 经典导航键")
             else -> state.summary
         }
         panel.addView(label(summary, 16, accentInk).apply { pad(0, 9) })
         if (family == DeviceFamily.XIAOMI && route == XiaomiStep.MANAGED) {
-            action("管理手势与恢复", true) { compatibility() }
+            action(tr("管理手势与恢复"), true) { compatibility() }
             return
         }
         if (recover) {
-            action("选择经典导航键", true) { openSystemGestures() }
-            action("选择默认桌面") { chooseHome() }
+            action(tr("选择经典导航键"), true) { openSystemGestures() }
+            action(tr("选择默认桌面")) { chooseHome() }
             return
         }
         if (!state.selected) {
-            val label = if (showHomeList || !state.canRequest) "选择默认桌面" else "设为默认桌面"
+            val label = if (showHomeList || !state.canRequest) tr("选择默认桌面") else tr("设为默认桌面")
             action(label, true) { chooseHome() }
         }
         if (family == DeviceFamily.VIVO) {
-            action("打开安全设置") {
+            action(tr("打开安全设置")) {
                 external(systemPanel(Settings.ACTION_SECURITY_SETTINGS) ?: Intent(Settings.ACTION_SETTINGS))
             }
         }
         if (family == DeviceFamily.XIAOMI && state.selected) {
             when (route) {
                 XiaomiStep.SYSTEM_SELECTED -> {
-                    action("更改系统导航方式") { openSystemGestures() }
-                    action("设置兼容手势") { compatibility() }
+                    action(tr("更改系统导航方式")) { openSystemGestures() }
+                    action(tr("设置兼容手势")) { compatibility() }
                 }
                 XiaomiStep.OFFER_COMPATIBILITY -> {
-                    action("设置兼容手势", true) { compatibility() }
-                    action("更改系统导航方式") { openSystemGestures() }
+                    action(tr("设置兼容手势"), true) { compatibility() }
+                    action(tr("更改系统导航方式")) { openSystemGestures() }
                 }
                 XiaomiStep.SYSTEM_SETTINGS -> {
-                    action("设置系统手势", true) { openSystemGestures() }
-                    action("改用兼容手势") { compatibility() }
+                    action(tr("设置系统手势"), true) { openSystemGestures() }
+                    action(tr("改用兼容手势")) { compatibility() }
                 }
                 else -> Unit
             }
         }
         if (state.selected && !navigationOnly)
-            action("更改默认桌面", family != DeviceFamily.XIAOMI) { openHomeSettings() }
+            action(tr("更改默认桌面"), family != DeviceFamily.XIAOMI) { openHomeSettings() }
     }
     refreshHomeGuide = { returned ->
         attempted = attempted || returned

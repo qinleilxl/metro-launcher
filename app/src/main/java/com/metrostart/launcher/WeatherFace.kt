@@ -37,7 +37,7 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         cubicTo(24f, 34f, 14f, 16f, 22f, 5f)
         close()
     }
-    private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
+    private val clock = DateTimeFormatter.ofPattern("HH:mm", I18n.locale)
     private val pad = if (w >= 240f && h >= 240f) 12f else 8f
 
     var animated = false
@@ -59,7 +59,7 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
             text.setShadowLayer(2.5f, 0f, 1f, 0x99000000.toInt())
         } else text.clearShadowLayer()
         val time = clock.format(Instant.ofEpochMilli(data.updatedAt).atZone(data.zone))
-        val stamp = if (stale) "缓存 $time" else time
+        val stamp = if (stale) tr("缓存 {0}", time) else time
         if (w < 64f || h < 64f) {
             c.strip(data, stale, time)
             return
@@ -93,7 +93,7 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         if (w < 64f) {
             val tall = h >= 180f
             if (h < 64f) {
-                if (stale) label("缓存", w/2, 9f, 11f, w - 4, Paint.Align.CENTER)
+                if (stale) label(tr("缓存"), w/2, 9f, 11f, w - 4, Paint.Align.CENTER)
                 val center = if (stale) 27f else 21f
                 glyph(data.code, 11f, center, 17f)
                 label(temp, w - 2f, center, if (stale) 21f else 24f, w - 24f, Paint.Align.RIGHT, true)
@@ -101,22 +101,22 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
                 label(data.city, w/2, 14f, 12f, w - 5, Paint.Align.CENTER)
                 glyph(data.code, w/2, h * .32f, if (tall) 45f else 32f)
                 label(temp, w/2, h * .58f, 28f, w - 5, Paint.Align.CENTER, true)
-                label(if (stale) "缓存" else data.text, w/2, h * .76f, 12f, w - 5, Paint.Align.CENTER)
+                label(if (stale) tr("缓存") else data.text, w/2, h * .76f, 12f, w - 5, Paint.Align.CENTER)
                 if (tall) label(time, w/2, h - 30f, 12f, w - 5, Paint.Align.CENTER)
             }
             label(SOURCE, w/2, h - 11f, 11f, w - 4, Paint.Align.CENTER)
         } else if (w < 180f) {
             label(temp, 6f, 18f, 27f, 52f, thin = true)
             label(data.city, 6f, 41f, 13f, 54f)
-            label(if (stale) "缓存" else data.text, w - 6f, 18f, 12f, 48f, Paint.Align.RIGHT)
+            label(if (stale) tr("缓存") else data.text, w - 6f, 18f, 12f, 48f, Paint.Align.RIGHT)
             label(SOURCE, w - 6f, 41f, 11f, 48f, Paint.Align.RIGHT)
         } else {
             glyph(data.code, 26f, h/2, 39f)
             label(temp, 52f, h/2, 34f, 59f, thin = true)
-            label(if (stale && w < 240f) "缓存" else data.city, 119f, 16f, 14f, 56f)
+            label(if (stale && w < 240f) tr("缓存") else data.city, 119f, 16f, 14f, 56f)
             if (w >= 240f) {
                 label(data.text, w - pad, 16f, 13f, w - 185f, Paint.Align.RIGHT)
-                label(if (stale) "缓存 $time" else time, 119f, 39f, 11f, w - 179f)
+                label(if (stale) tr("缓存 {0}", time) else time, 119f, 39f, 11f, w - 179f)
             }
             label(SOURCE, w - pad, 39f, 11f, 47f, Paint.Align.RIGHT)
         }
@@ -133,9 +133,9 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         label(data.city, pad, y, citySize, cityWidth)
         label(data.text, pad + width, y, conditionSize, conditionWidth, Paint.Align.RIGHT)
         val info = listOfNotNull(
-            data.feelsLike?.let { "体感 $it°" },
-            data.humidity?.let { "湿度 $it%" },
-            data.windScale?.let { "风力 ${it}级" },
+            data.feelsLike?.let { tr("体感 {0}°", it) },
+            data.humidity?.let { tr("湿度 {0}%", it) },
+            data.windScale?.let { tr("风力 {0}级", it) },
             data.aqi?.let { "AQI $it" }
         ).take((width / 54f).toInt().coerceAtLeast(1))
         val font = (width * .08f).coerceIn(13f, 16f)
@@ -169,10 +169,10 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         val size = if (rows) 12f else minOf(cell * .20f, band * .22f).coerceIn(12f, 16f)
         for ((i, day) in days.withIndex()) {
             val name = when (day.date.toEpochDay() - today.toEpochDay()) {
-                0L -> "今天"
-                1L -> "明天"
-                2L -> "后天"
-                else -> "周" + "一二三四五六日"[day.date.dayOfWeek.value - 1]
+                0L -> tr("今天")
+                1L -> tr("明天")
+                2L -> tr("后天")
+                else -> day.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, I18n.locale)
             }
             if (rows) {
                 val cy = y + (i + .5f) * band
@@ -291,5 +291,5 @@ internal class WeatherFace(private val w: Float, private val h: Float) {
         }
     }
 
-    private companion object { const val SOURCE = "和风天气" }
+    private companion object { val SOURCE get() = tr("和风天气") }
 }

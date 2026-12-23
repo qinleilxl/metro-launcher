@@ -14,14 +14,14 @@ internal const val PICK_BACKGROUND = 723
 internal fun HomeActivity.pickArtwork(request: Int) {
     hideKeyboard()
     val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
-    runCatching { startActivityForResult(pick, request) }.onFailure { toast("设备不支持选择图片") }
+    runCatching { startActivityForResult(pick, request) }.onFailure { toast(tr("设备不支持选择图片")) }
 }
 
 internal fun HomeActivity.editArtwork(owner: View, uri: Uri?, tile: Tile? = null,
                                       previous: TilePicture? = null, apply: (TilePicture) -> Unit) {
     val icon = tile == null
-    val panel = MetroPanel(this, if (icon) "自定义图标" else "背景图片")
-    panel.info("正在读取图片…")
+    val panel = MetroPanel(this, if (icon) tr("自定义图标") else tr("背景图片"))
+    panel.info(tr("正在读取图片…"))
     if (!owner.isAttachedToWindow) return
     showPage(panel)
     io.execute {
@@ -34,7 +34,7 @@ internal fun HomeActivity.editArtwork(owner: View, uri: Uri?, tile: Tile? = null
             panel.body.removeAllViews()
             if (image == null) {
                 closePage()
-                toast("无法读取图片，请重新选择")
+                toast(tr("无法读取图片，请重新选择"))
                 return@runOnUiThread
             }
             panel.cropEditor(image, tile, previous, apply)
@@ -107,14 +107,14 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
             return true
         }
     }
-    preview.contentDescription = "拖动图片调整位置"
+    preview.contentDescription = tr("拖动图片调整位置")
     // Keep the image visible when scrolling through the adjustments on small screens.
     addView(preview, 1, LinearLayout.LayoutParams(FILL, AUTO).apply { gravity = Gravity.CENTER_HORIZONTAL })
     preview.blur()
     info(when {
-        icon -> "拖动图片调整位置。主题色仅供预览，透明区域会保留。"
-        wallpaper -> "拖动图片调整位置。提高透明度会透出桌面壁纸。"
-        else -> "拖动图片调整位置。提高透明度会透出主题色，开启壁纸后会透出壁纸。"
+        icon -> tr("拖动图片调整位置。主题色仅供预览，透明区域会保留。")
+        wallpaper -> tr("拖动图片调整位置。提高透明度会透出桌面壁纸。")
+        else -> tr("拖动图片调整位置。提高透明度会透出主题色，开启壁纸后会透出壁纸。")
     })
     fun slider(title: String, min: Int, maxValue: Int, value: Int, update: (Int) -> Unit): SeekBar {
         val number = a.label("$value%", 15, a.accentInk).apply {
@@ -143,13 +143,13 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
         })
         return seek
     }
-    val zoom = slider("缩放", 100, 300, crop.zoom) { crop = crop.copy(zoom = it) }
-    val transparency = if (icon) null else slider("透明度", 0, 100, crop.transparency) { crop = crop.copy(transparency = it) }
-    val shade = if (icon) null else slider("暗色遮罩", 0, 85, crop.shade) { crop = crop.copy(shade = it) }
-    val saturation = if (icon) null else slider("饱和度", 0, 200, crop.saturation) { crop = crop.copy(saturation = it) }
-    val blur = if (icon) null else slider("模糊", 0, 100, crop.blur) { crop = crop.copy(blur = it); preview.blur() }
+    val zoom = slider(tr("缩放"), 100, 300, crop.zoom) { crop = crop.copy(zoom = it) }
+    val transparency = if (icon) null else slider(tr("透明度"), 0, 100, crop.transparency) { crop = crop.copy(transparency = it) }
+    val shade = if (icon) null else slider(tr("暗色遮罩"), 0, 85, crop.shade) { crop = crop.copy(shade = it) }
+    val saturation = if (icon) null else slider(tr("饱和度"), 0, 200, crop.saturation) { crop = crop.copy(saturation = it) }
+    val blur = if (icon) null else slider(tr("模糊"), 0, 100, crop.blur) { crop = crop.copy(blur = it); preview.blur() }
     val toggle = Switch(a).apply {
-        text = if (icon) "裁剪至铺满方框" else "水平翻转"
+        text = if (icon) tr("裁剪至铺满方框") else tr("水平翻转")
         textSize = 17f
         setTextColor(a.palette.foreground)
         isChecked = crop.mirror
@@ -160,7 +160,7 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
         minimumHeight = a.dp(52)
         body.addView(this, FILL, AUTO)
     }
-    entry("重置图片", icon = R.drawable.g_reset) {
+    entry(tr("重置图片"), icon = R.drawable.g_reset) {
         toggle.isChecked = false
         crop = initial
         zoom.progress = 0
@@ -170,7 +170,7 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
         blur?.progress = initial.blur
         preview.invalidate()
     }
-    val done = a.label("使用", 17, a.accentText).apply {
+    val done = a.label(tr("使用"), 17, a.accentText).apply {
         gravity = Gravity.CENTER
         isSingleLine = true
         setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -189,7 +189,7 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
             return@press
         }
         done.isEnabled = false
-        done.text = "处理中"
+        done.text = tr("处理中")
         a.io.execute {
             val key = runCatching {
                 val out = if (icon) image.cropped(chosen, 384, 384, fitIcon) else image
@@ -199,8 +199,8 @@ private fun MetroPanel.cropEditor(image: Bitmap, tile: Tile?, previous: TilePict
                 if (a.isDestroyed || !isAttachedToWindow) return@runOnUiThread
                 if (key != null) finish(key) else {
                     done.isEnabled = true
-                    done.text = "使用"
-                    a.toast("图片保存失败，请检查剩余空间")
+                    done.text = tr("使用")
+                    a.toast(tr("图片保存失败，请检查剩余空间"))
                 }
             }
         }

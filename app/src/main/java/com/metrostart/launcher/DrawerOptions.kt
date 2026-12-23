@@ -12,13 +12,15 @@ import android.view.*
 import android.widget.*
 import org.json.JSONArray
 
-internal enum class DrawerSection(val title:String, val defaultVisible:Boolean=true) {
-    ADDED("最近添加"), USED("最近使用",false), WORK("工作应用"), DUAL("应用分身"), ALL("所有应用")
+internal enum class DrawerSection(private val source:String, val defaultVisible:Boolean=true) {
+    ADDED("最近添加"), USED("最近使用",false), WORK("工作应用"), DUAL("应用分身"), ALL("所有应用");
+    val title get() = tr(source)
 }
 
 internal class DrawerOptions(val home:HomeActivity) {
     private val prefs get() = home.prefs
     val grouping get() = prefs.getInt("drawer.group",1).coerceIn(0,2)
+    val iconStyle get() = prefs.getInt("drawer.icons",0).coerceIn(0,2)
     val placement get() = prefs.getInt("drawer.search",0).coerceIn(0,2)
     fun enabled(option:String,fallback:Boolean=true) = prefs.getBoolean("drawer.$option",fallback)
     fun show(s:DrawerSection) = enabled(s.name,s.defaultVisible)
@@ -33,12 +35,13 @@ internal class DrawerOptions(val home:HomeActivity) {
     val other = "未分类"
     private fun custom() = prefs.getStringSet("drawer.categories",emptySet()).orEmpty().sorted()
     fun categories() = defaults + custom() + other
+    fun categoryTitle(id:String) = if(id in defaults || id==other) tr(id) else id
     fun category(app:AppEntry):String = prefs.getString("drawer.category."+app.statusKey,null)
         ?: defaults.getOrNull(app.activity?.applicationInfo?.category ?: -1) ?: other
 
     fun moveTo(app:AppEntry) {
         val names = categories()
-        home.choose("移至类别",names+"＋ 新建类别") { i ->
+        home.choose(tr("移至类别"),names.map(::categoryTitle)+tr("＋ 新建类别")) { i ->
             if(i==names.size)createCategory(app) else {
                 prefs.edit().putString("drawer.category."+app.statusKey,names[i]).apply()
                 home.pages.apps.update()
@@ -46,13 +49,13 @@ internal class DrawerOptions(val home:HomeActivity) {
         }
     }
     private fun createCategory(app:AppEntry?=null) {
-        val field = EditText(home).apply { hint="类别名称";setSingleLine(true) }
+        val field = EditText(home).apply { hint=tr("类别名称");setSingleLine(true) }
         val box = home.column().apply { pad(22,6);addView(field) }
-        AlertDialog.Builder(home).setTitle("添加类别").setView(box)
-            .setNegativeButton("取消",null).setPositiveButton("确定") { _,_ ->
+        AlertDialog.Builder(home).setTitle(tr("添加类别")).setView(box)
+            .setNegativeButton(tr("取消"),null).setPositiveButton(tr("确定")) { _,_ ->
                 val name = field.text.toString().trim()
-                if(name.isEmpty()||name.length>24)home.toast("请输入 1 至 24 个字符")
-                else if(name in categories())home.toast("已经有这个类别了")
+                if(name.isEmpty()||name.length>24)home.toast(tr("请输入 1 至 24 个字符"))
+                else if(name in categories())home.toast(tr("已经有这个类别了"))
                 else {
                     val edit=prefs.edit().putStringSet("drawer.categories",(custom()+name).toSet())
                     if(app!=null)edit.putString("drawer.category."+app.statusKey,name)
@@ -63,12 +66,12 @@ internal class DrawerOptions(val home:HomeActivity) {
     }
     fun manageCategories() {
         val names=custom()
-        home.choose("管理类别",listOf("＋ 添加类别")+names.map{"删除「$it」"}) { i ->
+        home.choose(tr("管理类别"),listOf(tr("＋ 添加类别"))+names.map{tr("删除「{0}」", it)}) { i ->
             if(i==0)createCategory() else {
                 val name=names[i-1]
-                AlertDialog.Builder(home).setTitle("删除「$name」？")
-                    .setMessage("此类别下的应用将移至「未分类」，不会卸载应用。")
-                    .setNegativeButton("取消",null).setPositiveButton("删除") { _,_ ->
+                AlertDialog.Builder(home).setTitle(tr("删除「{0}」？", name))
+                    .setMessage(tr("此类别下的应用将移至「未分类」，不会卸载应用。"))
+                    .setNegativeButton(tr("取消"),null).setPositiveButton(tr("删除")) { _,_ ->
                         val edit=prefs.edit().putStringSet("drawer.categories",(names-name).toSet())
                         prefs.all.forEach { (key,value) ->
                             if(key.startsWith("drawer.category.")&&value==name)edit.putString(key,other)
@@ -98,7 +101,7 @@ internal class DrawerOptions(val home:HomeActivity) {
 
 internal fun HomeActivity.drawerSettings() {
     val options=DrawerOptions(this)
-    val page=MetroPanel(this,"应用列表")
+    val page=MetroPanel(this,tr("应用列表"))
     val body=page.body
     fun refresh()=pages.apps.applyOptions()
     fun group(title:String) { page.heading(title) }
@@ -123,10 +126,10 @@ internal fun HomeActivity.drawerSettings() {
             setOnCheckedChangeListener { button,value ->
                 if(key=="contacts" && value && checkSelfPermission(Manifest.permission.READ_CONTACTS)!=PackageManager.PERMISSION_GRANTED) {
                     button.isChecked=false
-                    AlertDialog.Builder(this@drawerSettings).setTitle("在应用列表搜索联系人？")
-                        .setMessage("输入关键词时在本机查找匹配的联系人姓名。不会保存搜索记录，也不会自动开启头像轮播。")
-                        .setNegativeButton("取消",null)
-                        .setPositiveButton("继续"){_,_->requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS),747)}.show()
+                    AlertDialog.Builder(this@drawerSettings).setTitle(tr("在应用列表搜索联系人？"))
+                        .setMessage(tr("输入关键词时在本机查找匹配的联系人姓名。不会保存搜索记录，也不会自动开启头像轮播。"))
+                        .setNegativeButton(tr("取消"),null)
+                        .setPositiveButton(tr("继续")){_,_->requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS),747)}.show()
                 } else {
                     prefs.edit().putBoolean("drawer.$key",value).apply()
                     refresh()
@@ -135,20 +138,21 @@ internal fun HomeActivity.drawerSettings() {
         })
         if(desc.isNotEmpty())body.addView(label(desc,14,palette.muted).apply{setPadding(0,0,0,dp(8))})
     }
-    group("布局")
-    radio("应用分组","group",listOf("不分组","按名称首字母","按类别"),options.grouping)
-    radio("搜索位置","search",listOf("左上角按钮","左下角按钮","顶部搜索栏"),options.placement)
-    toggle("显示返回按钮","back")
-    toggle("显示设置按钮","settings")
-    toggle("长按显示应用快捷方式","shortcuts","仅在已设为默认桌面且应用提供快捷方式时可用。")
-    group("搜索")
-    toggle("在列表顶部下拉搜索","pull")
-    toggle("搜索结果包含桌面设置","findSettings")
-    toggle("打开搜索时显示所有应用","showAll")
-    toggle("搜索结果包含联系人","contacts","仅在已授权并输入关键词时搜索本机联系人姓名，不保存搜索记录。",false)
+    group(tr("布局"))
+    radio(tr("应用列表图标样式"),"icons",listOf(tr("统一主题色"),tr("跟随磁贴外观"),tr("原始应用图标")),options.iconStyle)
+    radio(tr("应用分组"),"group",listOf(tr("不分组"),tr("按名称首字母"),tr("按类别")),options.grouping)
+    radio(tr("搜索位置"),"search",listOf(tr("左上角按钮"),tr("左下角按钮"),tr("顶部搜索栏")),options.placement)
+    toggle(tr("显示返回按钮"),"back")
+    toggle(tr("显示设置按钮"),"settings")
+    toggle(tr("长按显示应用快捷方式"),"shortcuts",tr("仅在已设为默认桌面且应用提供快捷方式时可用。"))
+    group(tr("搜索"))
+    toggle(tr("在列表顶部下拉搜索"),"pull")
+    toggle(tr("搜索结果包含桌面设置"),"findSettings")
+    toggle(tr("打开搜索时显示所有应用"),"showAll")
+    toggle(tr("搜索结果包含联系人"),"contacts",tr("仅在已授权并输入关键词时搜索本机联系人姓名，不保存搜索记录。"),false)
 
-    group("板块")
-    body.addView(label("拖动右侧手柄调整顺序。关闭分身板块后，分身仍在所有应用中。",14,palette.muted))
+    group(tr("板块"))
+    body.addView(label(tr("拖动右侧手柄调整顺序。关闭分身板块后，分身仍在所有应用中。"),14,palette.muted))
     val sections=column()
     body.addView(sections)
     val order=options.order().filter{it!=DrawerSection.WORK||options.managedProfiles().isNotEmpty()}.toMutableList()
@@ -162,7 +166,7 @@ internal fun HomeActivity.drawerSettings() {
             text=section.title;textSize=18f;setTextColor(palette.foreground)
             isChecked=options.show(section)
             setOnCheckedChangeListener { _,value ->
-                if(section==DrawerSection.ALL && !value)toast("仍可通过搜索找到所有应用")
+                if(section==DrawerSection.ALL && !value)toast(tr("仍可通过搜索找到所有应用"))
                 val edit=prefs.edit().putBoolean("drawer."+section.name,value)
                 if(section==DrawerSection.USED && !value)edit.remove("drawer.history")
                 edit.apply()
@@ -171,7 +175,7 @@ internal fun HomeActivity.drawerSettings() {
         }
         item.weight(sw,FILL)
         val handle=label("≡",26,palette.muted).apply {
-            contentDescription="移动${section.title}";gravity=Gravity.CENTER
+            contentDescription=tr("移动{0}", section.title);gravity=Gravity.CENTER
         }
         fun move(to:Int) {
             val from=order.indexOf(section)
@@ -181,7 +185,7 @@ internal fun HomeActivity.drawerSettings() {
             sections.addView(item,to)
         }
         handle.press {
-            choose("将${section.title}移到",order.indices.map{"第 ${it+1} 位"}){to->move(to);saveOrder()}
+            choose(tr("将{0}移到", section.title),order.indices.map{tr("第 {0} 位", it+1)}){to->move(to);saveOrder()}
         }
         var initial=0
         var down=0f
@@ -212,6 +216,6 @@ internal fun HomeActivity.drawerSettings() {
         item.addView(handle,dp(52),FILL)
         sections.addView(item,FILL,dp(56))
     }
-    body.addView(label("最近使用只记录开启后通过 Metro 打开的应用，关闭即清除。已停用的板块不影响搜索。",14,palette.muted).apply{pad(0,12)})
+    body.addView(label(tr("最近使用只记录开启后通过 Metro 打开的应用，关闭即清除。已停用的板块不影响搜索。"),14,palette.muted).apply{pad(0,12)})
     showPage(page)
 }
