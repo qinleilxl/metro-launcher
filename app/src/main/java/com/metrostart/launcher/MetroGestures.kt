@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -30,9 +31,12 @@ import kotlin.math.abs
 /** Receives touches only in three small windows. No window events, node tree or gesture injection. */
 class MetroGestures : AccessibilityService() {
     companion object {
+        private val RETRY_DELAYS_MS = longArrayOf(250, 750, 1500)
         private var instance: MetroGestures? = null
+        internal var onStatusChanged: (() -> Unit)? = null
         internal val connected get() = instance != null
-        internal val running get() = instance?.edges?.size == 3
+        internal val running get() = instance?.edges?.size == SwipeEdge.entries.size
+        internal fun ensureRunning() { if (!running) instance?.install() }
         internal fun refresh() { instance?.install() }
         internal fun stop(context: Context) {
             context.gesturePrefs.edit().putBoolean("enabled", false).commit()
@@ -48,6 +52,7 @@ class MetroGestures : AccessibilityService() {
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val edges = mutableListOf<Strip>()
     private val handler = Handler(Looper.getMainLooper())
+    private val retryToken = Any()
     private val reposition = Runnable { if (instance === this) install() }
     private val navMode = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
@@ -58,7 +63,14 @@ class MetroGestures : AccessibilityService() {
     }
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) removeEdges() else install()
+            if (instance !== this@MetroGestures) return
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    handler.removeCallbacks(reposition)
+                    removeEdges()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> ensureRunning()
+            }
         }
     }
 
@@ -70,8 +82,9 @@ class MetroGestures : AccessibilityService() {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, RECEIVER_NOT_EXPORTED)
-            else registerReceiver(screen, filter)
+            // Only protected system broadcasts. USER_PRESENT can come from SystemUI's
+            // own UID, which RECEIVER_NOT_EXPORTED excludes on Android 13+.
+            registerReceiver(screen, filter)
             runCatching { contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor("navigation_mode"), false, navMode) }
         }
@@ -93,6 +106,7 @@ class MetroGestures : AccessibilityService() {
         runCatching { contentResolver.unregisterContentObserver(navMode) }
         handler.removeCallbacks(reposition)
         if (!NavigationBar(this).restore()) toast(tr("请在系统导航设置中恢复三键"))
+        onStatusChanged?.invoke()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -106,6 +120,7 @@ class MetroGestures : AccessibilityService() {
     }
 
     private fun removeEdges() {
+        handler.removeCallbacksAndMessages(retryToken)
         edges.forEach { edge ->
             edge.cancel()
             runCatching { wm.removeViewImmediate(edge) }
@@ -113,16 +128,26 @@ class MetroGestures : AccessibilityService() {
         edges.clear()
     }
 
+    private fun retryInstall(attempt: Int): Boolean {
+        val delay = RETRY_DELAYS_MS.getOrNull(attempt) ?: return false
+        return handler.postAtTime({ install(attempt + 1) }, retryToken, SystemClock.uptimeMillis() + delay)
+    }
+
     @Suppress("DEPRECATION")
-    private fun install() {
+    private fun install(attempt: Int = 0) {
+        if (instance !== this) return
         removeEdges()
-        if (!useGestures || !power.isInteractive || keys.isKeyguardLocked) return
-        val width = dp(gesturePrefs.getInt("edge", 10).coerceIn(5, 20))
-        val screenWidth = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.width()
-            else resources.displayMetrics.widthPixels
-        val screenHeight = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.height()
-            else resources.displayMetrics.heightPixels
+        if (!useGestures || !power.isInteractive) return
+        if (keys.isKeyguardLocked) {
+            // Keyguard state can lag the wake/unlock broadcast. Never attach on the lock screen.
+            retryInstall(attempt)
+            return
+        }
         try {
+            val width = dp(gesturePrefs.getInt("edge", 10).coerceIn(5, 20))
+            val metrics = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics else null
+            val screenWidth = metrics?.bounds?.width() ?: resources.displayMetrics.widthPixels
+            val screenHeight = metrics?.bounds?.height() ?: resources.displayMetrics.heightPixels
             for (edge in SwipeEdge.entries) {
                 val bottom = edge == SwipeEdge.BOTTOM
                 val params = WindowManager.LayoutParams(
@@ -139,9 +164,9 @@ class MetroGestures : AccessibilityService() {
                     }
                     // Some systems ignore fitted navigation insets for accessibility overlays.
                     // Account for them explicitly so the actual three buttons stay touchable.
-                    if (Build.VERSION.SDK_INT >= 30) {
+                    if (Build.VERSION.SDK_INT >= 30 && metrics != null) {
                         setFitInsetsTypes(WindowInsets.Type.displayCutout())
-                        val bars = wm.currentWindowMetrics.windowInsets
+                        val bars = metrics.windowInsets
                             .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
                         if (NavigationBar(this@MetroGestures).read()?.second != 2) {
                             if (bottom) y = if (bars.bottom == 0 && bars.left == 0 && bars.right == 0)
@@ -155,11 +180,14 @@ class MetroGestures : AccessibilityService() {
                 wm.addView(strip, params)
                 edges.add(strip)
             }
-        } catch (_: RuntimeException) {
+        } catch (failure: RuntimeException) {
             removeEdges()
             NavigationBar(this).restore()
-            toast(tr("系统未允许边缘手势，请保留三键导航"))
+            Log.w("MetroGestures", "Unable to install edge windows (attempt ${attempt + 1})", failure)
+            if (!retryInstall(attempt)) toast(tr("系统未允许边缘手势，请保留三键导航"))
         }
+        // The launcher may have resumed before USER_PRESENT or the last retry.
+        onStatusChanged?.invoke()
     }
 
     private fun navigate(action: SwipeAction) {

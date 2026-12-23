@@ -652,6 +652,8 @@ class HomeActivity:Activity(){
         // Some ROMs update the default app after delivering the role result.
         ui.removeCallbacks(refreshHome)
         ui.postDelayed(refreshHome, 350)
+        MetroGestures.ensureRunning()
+        MetroGestures.onStatusChanged = ::refreshGestureStatus
         refreshGestureStatus()
         if(SystemClock.elapsedRealtime()-lastScan>60000)scan.run()
         deviceData.resume();album.resume();ui.postDelayed(timer,1000)
@@ -671,6 +673,7 @@ class HomeActivity:Activity(){
         root.alpha=1f
     }
     override fun onPause(){
+        MetroGestures.onStatusChanged = null
         touching=false
         pages.appMenu?.close(false)
         ui.removeCallbacks(refreshHome)

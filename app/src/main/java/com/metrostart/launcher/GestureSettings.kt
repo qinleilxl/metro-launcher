@@ -54,6 +54,7 @@ private fun HomeActivity.addRestoreTile() {
 }
 
 internal fun HomeActivity.gestureSettings() {
+    MetroGestures.ensureRunning()
     val bar = NavigationBar(this)
     val panel = column().apply { setBackgroundColor(palette.panel); pad(20, 10) }
     val scroll = ScrollView(this).apply { addView(panel) }
