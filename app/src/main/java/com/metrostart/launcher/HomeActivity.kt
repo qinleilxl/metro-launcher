@@ -63,6 +63,7 @@ class HomeActivity:Activity(){
     }
     internal val gestureDialogs = mutableSetOf<AlertDialog>()
     internal var navigationTrial: NavigationTrial? = null
+    internal var notificationPrompt: AlertDialog? = null
     internal var refreshHomeGuide: ((Boolean) -> Unit)? = null
     private var introduceHome = false
     private val refreshHome = Runnable {
@@ -531,6 +532,7 @@ class HomeActivity:Activity(){
         LiveFeed.showPreviewsFor(targets)
     }
     internal fun updateNotificationStatus(){
+        notificationPrompt?.let { updateNotificationPrompt(it) }
         val page=dialogPage?:return
         page.findViewWithTag<TextView>("listenerStatus")?.text=listenerStatus()
         page.findViewWithTag<TextView>("previewStatus")?.text=previewStatus()
@@ -723,6 +725,7 @@ class HomeActivity:Activity(){
         LiveFeed.onUpdate=null;widgets.listen(false);super.onStop()
     }
     override fun onDestroy(){
+        notificationPrompt?.dismiss()
         navigationTrial?.detach(isChangingConfigurations)
         gestureDialogs.toList().forEach { it.dismiss() }
         runCatching{getSystemService(LauncherApps::class.java)?.unregisterCallback(changes)}

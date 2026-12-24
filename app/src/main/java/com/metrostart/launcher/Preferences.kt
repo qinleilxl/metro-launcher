@@ -45,20 +45,27 @@ internal fun HomeActivity.bind(id:String,missing:Boolean=false){
     }
 }
 
-internal fun HomeActivity.listenerStatus()=when{
-    !LiveFeed.enabled(this) -> tr("未授予通知使用权")
+internal fun HomeActivity.listenerStatus(enabled:Boolean=LiveFeed.enabled(this))=when{
+    !enabled -> tr("未授予通知使用权")
     !LiveFeed.connected -> tr("等待连接通知服务")
     else -> tr("已开启 · 通知计数与音乐控制")
 }
+internal fun HomeActivity.updateNotificationPrompt(dialog:AlertDialog){
+    val enabled=LiveFeed.enabled(this)
+    val status=listenerStatus(enabled)
+    val hint=if(enabled&&!LiveFeed.connected)tr("\n已请求重新连接。若一直未连接，请在系统设置里关闭再重新开启 Metro 的通知使用权。\n") else ""
+    dialog.setMessage(tr("{0}\n{1}\n允许后，磁贴可以显示通知计数、未接来电、任务进度和播放控制。数字可能与应用内未读数不同。\n\n2×2 及以上的应用磁贴默认轮播最新通知。可在「磁贴通知预览」单独关闭。正文只临时用于本机显示，不写入文件、不上传。", status, hint))
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text=if(enabled)tr("管理权限") else tr("前往授权")
+}
 internal fun HomeActivity.authorize(){
     LiveFeed.resume(this)
-    val enabled=LiveFeed.enabled(this)
-    val status=listenerStatus()
-    val hint=if(enabled&&!LiveFeed.connected)tr("\n已请求重新连接。若一直未连接，请在系统设置里关闭再重新开启 Metro 的通知使用权。\n") else ""
-    AlertDialog.Builder(this).setTitle(tr("通知使用权"))
-        .setMessage(tr("{0}\n{1}\n允许后，磁贴可以显示通知计数、未接来电、任务进度和播放控制。数字可能与应用内未读数不同。\n\n2×2 及以上的应用磁贴默认轮播最新通知。可在「磁贴通知预览」单独关闭。正文只临时用于本机显示，不写入文件、不上传。", status, hint))
-        .setPositiveButton(if(enabled)tr("管理权限") else tr("前往授权")){_,_->external(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
-        .setNegativeButton(tr("完成"),null).show()
+    val dialog=AlertDialog.Builder(this).setTitle(tr("通知使用权")).setMessage("")
+        .setPositiveButton(tr("管理权限")){_,_->external(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+        .setNegativeButton(tr("完成"),null).create()
+    notificationPrompt=dialog
+    dialog.setOnDismissListener { if(notificationPrompt===dialog)notificationPrompt=null }
+    dialog.show()
+    updateNotificationPrompt(dialog)
 }
 internal fun HomeActivity.memo(agenda:Boolean){
     val key=if(agenda)"agenda" else "note"

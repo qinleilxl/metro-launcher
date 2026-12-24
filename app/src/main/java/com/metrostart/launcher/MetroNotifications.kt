@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
@@ -23,7 +24,7 @@ object LiveFeed {
     private var pendingUpdate = false
     private val notifyUI = Runnable { pendingUpdate = false; onUpdate?.invoke() }
     private var pendingBind: Runnable? = null
-    private var earliestBind = 0L
+    private val bindRetry = ListenerRetry()
     var onUpdate: (() -> Unit)? = null
     internal var connection: MetroNotifications? = null
         private set
@@ -67,7 +68,9 @@ object LiveFeed {
         if (!granted) {
             if (Looper.myLooper() === Looper.getMainLooper()) {
                 cancelBind()
-                connection?.disconnect()
+                // A transient permission lookup failure is not a framework
+                // disconnect. Drop all data, but keep the live binding usable.
+                connection?.suspendData()
             } else main.post { enabled(context.applicationContext) }
         }
         return granted
@@ -75,8 +78,10 @@ object LiveFeed {
 
     /** Called from HomeActivity.onResume, including returns from notification access settings. */
     fun resume(context: Context) {
+        cancelBind()
+        bindRetry.resume()
         if (!enabled(context)) return
-        connection?.refresh() ?: scheduleBind(context, foreground = true)
+        connection?.refresh() ?: scheduleBind(context)
     }
 
     private fun cancelBind() {
@@ -84,23 +89,23 @@ object LiveFeed {
         pendingBind = null
     }
 
-    private fun scheduleBind(context: Context, foreground: Boolean) {
+    private fun scheduleBind(context: Context) {
         if (connected || pendingBind != null) return
-        val cooldown = earliestBind - SystemClock.elapsedRealtime()
-        // Allow Android to bind normally first. A failed bind or rapid disconnect
-        // never starts a retry loop. Only a new foreground visit can defer a retry.
-        if (!foreground && cooldown > 0L) return
+        // Give Android time to bind normally. Retry a missed callback while
+        // Home is visible, with a finite budget even if the service keeps dying.
+        val delay = bindRetry.delayMs(SystemClock.elapsedRealtime()) ?: return
         val app = context.applicationContext
         val task = Runnable {
             pendingBind = null
             if (connected || !enabled(app)) return@Runnable
-            earliestBind = SystemClock.elapsedRealtime() + 30_000L
+            bindRetry.requested(SystemClock.elapsedRealtime())
             runCatching {
                 NotificationListenerService.requestRebind(ComponentName(app, MetroNotifications::class.java))
             }
+            if (onUpdate != null) scheduleBind(app)
         }
         pendingBind = task
-        main.postDelayed(task, maxOf(500L, cooldown))
+        main.postDelayed(task, delay)
     }
 
     internal fun publish(source: MetroNotifications) {
@@ -114,7 +119,7 @@ object LiveFeed {
         if (connection === source) {
             connection = null
             changed()
-            if (reconnect) scheduleBind(source, foreground = false)
+            if (reconnect) scheduleBind(source)
         }
     }
 
@@ -131,6 +136,14 @@ class MetroNotifications : NotificationListenerService() {
     private val component by lazy { ComponentName(this, MetroNotifications::class.java) }
     private val mediaManager by lazy { getSystemService(MediaSessionManager::class.java) }
     private var connected = false
+    private var observingMedia = false
+    private var retryCount = 0
+    private var retryQueued = false
+    private val retry = Runnable {
+        retryQueued = false
+        if (connected) reload()
+    }
+    private var noticePlayers = emptyMap<MediaSession.Token, MediaController>()
     private val media = linkedMapOf<MediaController, MediaController.Callback>()
     private val metadataDirty = mutableSetOf<MediaController>()
     private var mediaQueued = false
@@ -140,7 +153,7 @@ class MetroNotifications : NotificationListenerService() {
         private set
 
     private val sessionChanges = MediaSessionManager.OnActiveSessionsChangedListener {
-        if (connected) bindPlayers(it.orEmpty())
+        if (connected && observingMedia && LiveFeed.enabled(this)) bindPlayers(it.orEmpty())
     }
 
     private fun mediaChanges(player: MediaController) = object : MediaController.Callback() {
@@ -150,24 +163,44 @@ class MetroNotifications : NotificationListenerService() {
             metadataDirty.add(player)
             scheduleMedia()
         }
-        override fun onSessionDestroyed() { if (connected) queryPlayers() }
+        override fun onSessionDestroyed() {
+            if (connected && player in media) {
+                noticePlayers = noticePlayers - player.sessionToken
+                queryPlayers()
+            }
+        }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         if (connected) disconnect()
-        if (!LiveFeed.enabled(this)) return
         connected = true
         LiveFeed.publish(this)
-        runCatching { mediaManager?.addOnActiveSessionsChangedListener(sessionChanges, component, handler) }
         refresh()
     }
 
     internal fun refresh() {
-        if (!connected) return
+        retryCount = 0
+        handler.removeCallbacks(retry)
+        retryQueued = false
+        reload()
+    }
+
+    private fun reload() {
+        if (!connected || !LiveFeed.enabled(this)) return
+        if (!observingMedia) {
+            observingMedia = runCatching {
+                mediaManager?.addOnActiveSessionsChangedListener(sessionChanges, component, handler)
+            }.getOrNull() != null
+        }
         handler.removeCallbacks(refreshNotices)
-        refreshNotices.run()
-        queryPlayers()
+        readNotices(refreshPlayers = true)
+    }
+
+    private fun retrySnapshot() {
+        if (!connected || retryQueued || retryCount >= 2) return
+        retryQueued = true
+        handler.postDelayed(retry, if (retryCount++ == 0) 600L else 2500L)
     }
 
     override fun onListenerDisconnected() {
@@ -184,13 +217,25 @@ class MetroNotifications : NotificationListenerService() {
         if (!connected) return
         connected = false
         handler.removeCallbacksAndMessages(null)
-        runCatching { mediaManager?.removeOnActiveSessionsChangedListener(sessionChanges) }
+        retryQueued = false
+        suspendData()
+        LiveFeed.clear(this, reconnect)
+    }
+
+    internal fun suspendData() {
+        handler.removeCallbacks(refreshNotices)
+        handler.removeCallbacks(updateMedia)
+        if (observingMedia) runCatching { mediaManager?.removeOnActiveSessionsChangedListener(sessionChanges) }
+        observingMedia = false
         clearPlayers()
+        noticePlayers = emptyMap()
+        val changed = players.isNotEmpty() || badges.isNotEmpty()
         players = emptyMap()
         badges = emptyMap()
         mediaQueued = false
         queued = false
-        LiveFeed.clear(this, reconnect)
+        if (changed) LiveFeed.changed()
+        retrySnapshot()
     }
 
     internal fun previewTargetsChanged() {
@@ -249,26 +294,46 @@ class MetroNotifications : NotificationListenerService() {
         )
     }.getOrNull()
 
+    // Some players publish a valid MediaStyle token without appearing in
+    // getActiveSessions(). Accept only the posting app's own personal session.
+    @Suppress("DEPRECATION")
+    private fun noticeController(s: StatusBarNotification): MediaController? = runCatching {
+        val n = s.notification
+        if (n.visibility == Notification.VISIBILITY_SECRET) return null
+        val token = if (Build.VERSION.SDK_INT >= 33)
+            n.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+        else n.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+        if (token == null) return null
+        val controller = noticePlayers[token] ?: MediaController(this, token)
+        controller.takeIf { it.packageName == s.packageName }
+    }.getOrNull()
+
     private var queued = false
     private val refreshNotices = Runnable {
+        if (connected && LiveFeed.enabled(this)) readNotices(refreshPlayers = false)
+    }
+
+    private fun readNotices(refreshPlayers: Boolean) {
         queued = false
-        if (!connected || !LiveFeed.enabled(this)) return@Runnable
         val user = Process.myUserHandle()
         val active = runCatching { activeNotifications }.getOrNull()
-        if (active == null) {
-            badges = emptyMap()
-            LiveFeed.changed()
-            return@Runnable
-        }
-        val counts = active.asSequence()
+        if (active == null) retrySnapshot()
+        val entries = active.orEmpty().asSequence()
             .filter { it.user == user && it.packageName != packageName }
             .sortedByDescending { it.postTime }
-            .groupBy { it.packageName }
-            .mapValues { (_, entries) -> Badge.from(entries.mapNotNull(::stat)) }
+            .toList()
+        val counts = entries.groupBy { it.packageName }
+            .mapValues { (_, rows) -> Badge.from(rows.mapNotNull(::stat)) }
             .filterValues { it.count > 0 || it.progress != null }
         if (badges != counts) {
             badges = counts
             LiveFeed.changed()
+        }
+        val notices = entries.asSequence().mapNotNull(::noticeController)
+            .distinctBy { it.sessionToken }.take(12).associateBy { it.sessionToken }
+        if (refreshPlayers || notices.keys != noticePlayers.keys) {
+            noticePlayers = notices
+            queryPlayers()
         }
     }
 
@@ -283,7 +348,10 @@ class MetroNotifications : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = scheduleNotices()
 
     private fun queryPlayers() {
-        if (connected) bindPlayers(runCatching { mediaManager?.getActiveSessions(component) }.getOrNull().orEmpty())
+        if (!connected) return
+        val sessions = runCatching { mediaManager?.getActiveSessions(component) }.getOrNull()
+        if (sessions == null || !observingMedia) retrySnapshot()
+        bindPlayers(sessions.orEmpty())
     }
 
     private fun clearPlayers() {
@@ -294,7 +362,7 @@ class MetroNotifications : NotificationListenerService() {
 
     private fun bindPlayers(list: List<MediaController>) {
         clearPlayers()
-        list.take(12).forEach { controller ->
+        PlaybackRouting.sessions(list, noticePlayers.values) { it.sessionToken }.forEach { controller ->
             val callback = mediaChanges(controller)
             media[controller] = callback
             metadataDirty.add(controller)

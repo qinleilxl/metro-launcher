@@ -18,6 +18,15 @@ fun main() {
     val musicPaused = PlaybackRouting.Candidate(music, false, "song A")
     val videoPaused = videoPlaying.copy(playing = false)
     val musicPlaying = musicPaused.copy(playing = true, session = "song B")
+    val fromNotification = videoPlaying.copy(session = "video notification")
+    val duplicate = videoPlaying.copy(playing = false)
+    fun sessions(active: List<PlaybackRouting.Candidate<String>>, vararg extra: PlaybackRouting.Candidate<String>) =
+        PlaybackRouting.sessions(active, extra.toList()) { it.session }
+    check(sessions(listOf(videoPlaying), duplicate, musicPaused) == listOf(videoPlaying, musicPaused))
+    check(sessions(emptyList(), fromNotification) == listOf(fromNotification))
+    check(sessions(listOf(musicPlaying), fromNotification, fromNotification) == listOf(musicPlaying, fromNotification))
+    check(sessions(listOf(musicPlaying)) == listOf(musicPlaying))
+    check(PlaybackRouting.select(sessions(listOf(videoPaused), fromNotification))[video] == fromNotification)
     fun route(vararg candidates: PlaybackRouting.Candidate<String>) =
         PlaybackRouting.select(candidates.toList())
     check(route(videoPlaying)[musicOwner] == null)

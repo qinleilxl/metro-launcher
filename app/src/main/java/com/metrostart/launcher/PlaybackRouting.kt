@@ -2,6 +2,11 @@ package com.metrostart.launcher
 
 /** Media sessions are scoped to a personal app. A missing binding is never a wildcard. */
 internal object PlaybackRouting {
+    // Keep Android's session order. A duplicate notification must not register
+    // a second callback or replace the active controller for the same token.
+    fun <T, K> sessions(active: List<T>, notifications: Collection<T>, token: (T) -> K) =
+        (active.take(12) + notifications).distinctBy(token)
+
     fun owner(id: String, statusKey: String?, builtin: Boolean): String? {
         if ((builtin && id != "music") || AppInstance.secondary(id)) return null
         return statusKey?.takeIf { it.isNotBlank() && !AppInstance.secondary(it) }
