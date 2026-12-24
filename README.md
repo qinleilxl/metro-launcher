@@ -1,8 +1,13 @@
-# Metro Launcher 0.3.68
+# Metro Launcher 0.3.69
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.68 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.68/Metro-Launcher-0.3.68.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.68/Metro-Launcher-0.3.68.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.68) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.69 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.69/Metro-Launcher-0.3.69.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.69/Metro-Launcher-0.3.69.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.69) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.69 · 改善应用启动时的壁纸显示
+
+- **从磁贴打开应用**　修复磁贴退场时自选壁纸跟着消失、短暂露出黑色或白色底色的问题。独立文件夹仍使用纯色背景。
+- **[上滑回桌面时看到原壁纸](docs/guide.md#上滑回桌面时短暂看到原壁纸)**　部分设备在系统手势动画中仍会显示系统主屏幕壁纸。使用指南补充了三星 Galaxy 的排查步骤和减小切换色差的方法。Metro 不会更改系统或锁屏壁纸。
 
 ## 0.3.68 · Shizuku 一键设为默认桌面
 
@@ -106,7 +111,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.68.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.69.apk.sha256`。
 
 ## 维护语言包
 
