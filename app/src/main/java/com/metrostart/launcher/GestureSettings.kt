@@ -10,6 +10,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.CountDownTimer
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -26,14 +27,17 @@ internal fun HomeActivity.showGestureDialog(dialog: AlertDialog, onDismiss: () -
     dialog.show()
 }
 
-internal fun HomeActivity.gestureStatus(): String = when {
-    NavigationBar(this).pending() && !MetroGestures.running -> tr("请先恢复三键导航")
-    compatibleOS && !useGestures -> tr("系统导航与兼容手势")
-    !useGestures -> tr("已关闭 · 使用系统导航")
-    !MetroGestures.connected -> tr("等待开启「Metro 手势」无障碍服务")
-    !MetroGestures.running -> tr("边缘手势未就绪 · 请保留三键")
-    NavigationBar(this).pending() -> tr("已开启 · 正在管理三键导航")
-    else -> tr("已开启 · 边缘滑动")
+internal fun HomeActivity.gestureStatus(): String {
+    val bar = NavigationBar(this)
+    return when {
+        bar.pending() -> if (bar.checkHidden())
+            tr("已开启 · 正在管理三键导航") else tr("请先恢复三键导航")
+        compatibleOS && !useGestures -> tr("系统导航与兼容手势")
+        !useGestures -> tr("已关闭 · 使用系统导航")
+        !MetroGestures.connected -> tr("等待开启「Metro 手势」无障碍服务")
+        !MetroGestures.running -> tr("边缘手势未就绪 · 请保留三键")
+        else -> tr("已开启 · 边缘滑动")
+    }
 }
 
 private fun HomeActivity.addRestoreTile() {
@@ -55,7 +59,7 @@ private fun HomeActivity.addRestoreTile() {
 
 internal fun HomeActivity.gestureSettings() {
     MetroGestures.ensureRunning()
-    val bar = NavigationBar(this)
+    val bar = NavigationBar(applicationContext)
     val panel = column().apply { setBackgroundColor(palette.panel); pad(20, 10) }
     val scroll = ScrollView(this).apply { addView(panel) }
     val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton(tr("完成"), null).create()
@@ -303,40 +307,83 @@ private fun HomeActivity.hideNavigation(bar: NavigationBar) {
 }
 
 private fun HomeActivity.startNavigationTrial(bar: NavigationBar) {
-    if (NavigationAccess.busy || !hasNavGrant || !readyToHide(bar)) {
+    if (navigationTrial != null || NavigationAccess.busy || !hasNavGrant || !readyToHide(bar)) {
         toast(tr("未隐藏三键，请检查默认桌面、手势和导航授权"))
         return
     }
-    if (bar.hide()) confirmNavigation(bar)
-    else if (bar.pending()) {
+    if (bar.hide()) {
+        val trial = NavigationTrial(bar)
+        trial.attach(this)
+        trial.start()
+    } else if (bar.pending()) {
         toast(tr("未完全恢复，请手动选择三键导航"))
         external(navigationSettings())
     } else toast(tr("系统未接受隐藏请求，已保留三键"))
 }
 
-private fun HomeActivity.confirmNavigation(bar: NavigationBar) {
-    var keep = false
-    val prompt = AlertDialog.Builder(this).setTitle(tr("手势可以正常使用吗？"))
-        .setMessage(tr("15 秒后自动恢复三键"))
-        .setNegativeButton(tr("立即恢复"), null)
-        .setPositiveButton(tr("保留隐藏")) { _, _ ->
-            keep = hasNavGrant && useGestures && MetroGestures.running && bar.pending() &&
-                bar.read() == BarTransaction.HIDDEN && homeStatus().selected
-            if (!keep) toast(tr("未确认手势或默认桌面状态，将恢复三键"))
-        }.create()
-    val timer = object : CountDownTimer(15000, 1000) {
-        override fun onTick(ms: Long) {
-            if (!bar.pending() || !MetroGestures.running || bar.read() != BarTransaction.HIDDEN) prompt.dismiss()
-            else prompt.setMessage(tr("{0} 秒后自动恢复三键。确认手势可用后再保留隐藏。", (ms + 999) / 1000))
-        }
-        override fun onFinish() { prompt.dismiss() }
+// The timer and application-scoped bar survive a configuration change. The
+// activity and its prompt are detached before the next activity takes over.
+internal class NavigationTrial(private val bar: NavigationBar) : CountDownTimer(15_000, 1000) {
+    private val started = SystemClock.elapsedRealtime()
+    private var host: HomeActivity? = null
+    private var prompt: AlertDialog? = null
+    private var finished = false
+    private var countdown = tr("15 秒后自动恢复三键")
+
+    fun attach(home: HomeActivity) {
+        if (finished) return
+        host = home
+        home.navigationTrial = this
+        val dialog = AlertDialog.Builder(home).setTitle(tr("手势可以正常使用吗？"))
+            .setMessage(countdown)
+            .setNegativeButton(tr("立即恢复")) { _, _ -> finish() }
+            .setPositiveButton(tr("保留隐藏")) { _, _ ->
+                val keep = SystemClock.elapsedRealtime() - started < 15_000 &&
+                    bar.checkHidden() && home.homeStatus().selected
+                if (!keep) home.toast(tr("未确认手势或默认桌面状态，将恢复三键"))
+                finish(keep)
+            }.create()
+        prompt = dialog
+        dialog.setOnDismissListener { if (prompt === dialog) finish() }
+        home.refreshGestureStatus()
+        dialog.show()
     }
-    showGestureDialog(prompt) {
-        timer.cancel()
-        if (!keep && !bar.restore()) {
-            toast(tr("自动恢复未完成，请在系统设置选择三键导航"))
-            if (!isFinishing && !isDestroyed) external(navigationSettings())
-        }
+
+    fun detach(changing: Boolean) {
+        if (changing) closeDialog() else finish()
     }
-    timer.start()
+
+    private fun closeDialog() {
+        host?.navigationTrial = null
+        host = null
+        val old = prompt
+        prompt = null
+        old?.dismiss()
+    }
+
+    override fun onTick(ms: Long) {
+        val retry = SystemClock.elapsedRealtime() - started <= 2000 &&
+            prompt?.window?.decorView?.hasWindowFocus() == true && host?.homeStatus()?.selected == true
+        if (!bar.checkHidden(retryPartial = retry)) {
+            if (bar.pending()) host?.toast(tr("未确认手势或默认桌面状态，将恢复三键"))
+            return finish()
+        }
+        countdown = tr("{0} 秒后自动恢复三键。确认手势可用后再保留隐藏。", (ms + 999) / 1000)
+        prompt?.setMessage(countdown)
+    }
+
+    override fun onFinish() = finish()
+
+    private fun finish(keep: Boolean = false) {
+        if (finished) return
+        finished = true
+        cancel()
+        val home = host
+        closeDialog()
+        if (!keep && !bar.restore() && home != null) {
+            home.toast(tr("自动恢复未完成，请在系统设置选择三键导航"))
+            if (!home.isFinishing && !home.isDestroyed) home.external(home.navigationSettings())
+        }
+        home?.refreshGestureStatus()
+    }
 }

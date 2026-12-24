@@ -7,6 +7,22 @@ fun main() {
     check(!phone.tablet && !phone.horizontal && phone.lanes == 6)
     check(phone.metrics(1080, 2088, 2.75f).step == GridMetrics(1080).step)
     check(!BoardFormat(599, 920, 555, true).horizontal)
+    check(!phone.allowRotation(0, false) && !phone.allowRotation(599, false))
+    check(phone.allowRotation(411, true) && phone.lanes == 6)
+
+    // Pixel Fold, Android 14. An inherited portrait lock constrains the opened
+    // activity to 481dp even though the inner display's short side is 701dp.
+    val cover = BoardFormat(411, 411, 731, false)
+    val boxed = BoardFormat(481, 481, 613, false)
+    val opened = BoardFormat(701, 841, 613, true)
+    val stale = BoardFormat(411, 841, 613, true)
+    check(!cover.allowRotation(411, false))
+    check(boxed.allowRotation(701, false) && !boxed.tablet && boxed.lanes == 6)
+    check(opened.allowRotation(701, false) && opened.horizontal && opened.lanes == 8)
+    check(stale.horizontal && stale.lanes == opened.lanes)
+    check(BoardFormat(411, 700, 820, false).lanes == BoardFormat(700, 700, 820, false).lanes)
+    check(opened.metrics(2208, 1608, 2.625f).extent(0, 2) == 326)
+    check(!cover.allowRotation(411, false) && cover.metrics(1080, 1919, 2.625f).extent(0, 2) == 329)
 
     for (short in listOf(600, 720, 800, 960, 1024, 1280, 1600)) {
         val portrait = BoardFormat(short, short, short * 2 - 84, false)

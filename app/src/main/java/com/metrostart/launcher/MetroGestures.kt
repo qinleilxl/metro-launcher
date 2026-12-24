@@ -56,7 +56,7 @@ class MetroGestures : AccessibilityService() {
     private val reposition = Runnable { if (instance === this) install() }
     private val navMode = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
-            // Only adjust geometry. Never override an OS or user change back to buttons.
+            // Let both keys settle before checking the journal and moving the edges.
             handler.removeCallbacks(reposition)
             handler.postDelayed(reposition, 260)
         }
@@ -86,7 +86,9 @@ class MetroGestures : AccessibilityService() {
             // own UID, which RECEIVER_NOT_EXPORTED excludes on Android 13+.
             registerReceiver(screen, filter)
             runCatching { contentResolver.registerContentObserver(
-                Settings.Secure.getUriFor("navigation_mode"), false, navMode) }
+                Settings.Secure.getUriFor(NAVIGATION_MODE), false, navMode) }
+            if (compatibleOS) runCatching { contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(FULL_SCREEN_NAV), false, navMode) }
         }
         install()
     }
@@ -143,6 +145,8 @@ class MetroGestures : AccessibilityService() {
             retryInstall(attempt)
             return
         }
+        val bar = NavigationBar(this)
+        if (bar.clearIfRestored()) toast(tr("已恢复三键导航"))
         try {
             val width = dp(gesturePrefs.getInt("edge", 10).coerceIn(5, 20))
             val metrics = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics else null
@@ -168,7 +172,7 @@ class MetroGestures : AccessibilityService() {
                         setFitInsetsTypes(WindowInsets.Type.displayCutout())
                         val bars = metrics.windowInsets
                             .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
-                        if (NavigationBar(this@MetroGestures).read()?.second != 2) {
+                        if (bar.read()?.second != 2) {
                             if (bottom) y = if (bars.bottom == 0 && bars.left == 0 && bars.right == 0)
                                 dp(48) else bars.bottom
                             else x = if (edge == SwipeEdge.LEFT) bars.left else bars.right

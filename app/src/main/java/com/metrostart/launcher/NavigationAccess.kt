@@ -17,8 +17,8 @@ internal const val SHIZUKU_PACKAGE = ShizukuProvider.MANAGER_APPLICATION_ID
 
 internal fun Context.shizukuState(): ShizukuState = runCatching {
     when {
-        packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) == null -> ShizukuState.ABSENT
-        !Shizuku.pingBinder() -> ShizukuState.STOPPED
+        !Shizuku.pingBinder() -> if (packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) == null)
+            ShizukuState.ABSENT else ShizukuState.STOPPED
         Shizuku.isPreV11() || Shizuku.getVersion() < 13 -> ShizukuState.OLD
         Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> ShizukuState.ALLOWED
         else -> ShizukuState.READY
@@ -102,8 +102,12 @@ internal class NavigationAccess(
     }
 
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
+        whenFocused { execute(service) }
+    }
+
+    private fun execute(service: IBinder) {
         if (current !== this || !bound || executing || closed) return
-        if (!focused() || !safeToRun(grant)) return finish(tr("导航状态已改变，已取消操作。"))
+        if (!safeToRun(grant)) return finish(tr("导航状态已改变，已取消操作。"))
         executing = true
         val requested = grant
         val request = code
@@ -113,10 +117,12 @@ internal class NavigationAccess(
             }.getOrDefault(false)
             main.post {
                 if (current !== this || code != request) return@post
+                executing = false
                 // Check Android's actual grant. A Shizuku approval alone is insufficient.
                 if (!success || context.hasNavGrant != requested) {
                     finish(tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。"))
-                } else finish(null)
+                } else if (requested && !closed) whenFocused { finish(null) }
+                else finish(null)
             }
         }
     }

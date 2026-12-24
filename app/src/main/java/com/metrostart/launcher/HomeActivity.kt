@@ -62,6 +62,7 @@ class HomeActivity:Activity(){
         return iconTints[app.id] ?: catalog.dominantColor(app)?.also { iconTints.put(app.id,it) } ?: accent
     }
     internal val gestureDialogs = mutableSetOf<AlertDialog>()
+    internal var navigationTrial: NavigationTrial? = null
     internal var refreshHomeGuide: ((Boolean) -> Unit)? = null
     private var introduceHome = false
     private val refreshHome = Runnable {
@@ -73,7 +74,7 @@ class HomeActivity:Activity(){
         dialogPage?.findViewWithTag<TextView>("homeStatus")?.text = homeCaption()
         val update = refreshHomeGuide
         if (update != null) update(visited)
-        else if (gestureDialogs.isEmpty() && (visited ||
+        else if (navigationTrial == null && gestureDialogs.isEmpty() && (visited ||
             (returned == GuideReturn.HOME && homeStatus().selected) ||
             (first && dialogPage == null && !homeStatus().selected)))
             defaultHome(visited)
@@ -200,7 +201,7 @@ class HomeActivity:Activity(){
         get()=prefs.getBoolean("hideStatusBar",false)
         set(hidden){
             prefs.edit().putBoolean("hideStatusBar",hidden).apply()
-            applyStatusBar(hidden)
+            applySystemBars()
         }
 
     // The board keeps its origin in edit mode. Only its handles avoid the camera.
@@ -218,7 +219,20 @@ class HomeActivity:Activity(){
         }
     }
 
-    private fun applyStatusBar(hidden:Boolean){
+    private var managedNavigation = false
+    // Some systems accept both settings yet keep drawing buttons. Limit the
+    // immersive request to Metro's window and release it with the transaction.
+    private fun updateNavigationVisibility(){
+        if(!active || !compatibleOS)return
+        val bar = NavigationBar(this)
+        val hide = bar.checkHidden() && homeStatus().selected
+        if(hide == managedNavigation)return
+        managedNavigation = hide
+        applySystemBars(updateNavigation = true)
+    }
+
+    private fun applySystemBars(updateNavigation:Boolean=false){
+        val hidden=statusBarHidden
         if(Build.VERSION.SDK_INT>=28){
             val mode=when {
                 !hidden->WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
@@ -233,66 +247,77 @@ class HomeActivity:Activity(){
         }
         if(Build.VERSION.SDK_INT>=30){
             val controller=window.insetsController?:return
-            if(hidden){
-                controller.systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsets.Type.statusBars())
-            }else{
-                controller.systemBarsBehavior=WindowInsetsController.BEHAVIOR_DEFAULT
-                controller.show(WindowInsets.Type.statusBars())
-            }
+            controller.systemBarsBehavior=if(hidden || managedNavigation)
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE else WindowInsetsController.BEHAVIOR_DEFAULT
+            if(hidden)controller.hide(WindowInsets.Type.statusBars())
+            else controller.show(WindowInsets.Type.statusBars())
+            if(managedNavigation)controller.hide(WindowInsets.Type.navigationBars())
+            else if(updateNavigation)controller.show(WindowInsets.Type.navigationBars())
         }else{
             // Keep the theme flags and let adjustResize continue to handle the keyboard.
             val decor=window.decorView
-            val flags=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            decor.systemUiVisibility=if(hidden)decor.systemUiVisibility or flags
-                else decor.systemUiVisibility and flags.inv()
+            val status=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            val nav=View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            val sticky=View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            var flags=decor.systemUiVisibility and (status or nav or sticky).inv()
+            if(hidden)flags=flags or status
+            if(managedNavigation)flags=flags or nav
+            if(hidden || managedNavigation)flags=flags or sticky
+            decor.systemUiVisibility=flags
         }
         root.requestApplyInsets()
     }
 
     private fun Configuration.format()=BoardFormat(smallestScreenWidthDp,screenWidthDp,screenHeightDp,
         orientation==Configuration.ORIENTATION_LANDSCAPE)
-    private fun needsRecreation(config:Configuration):Boolean{
-        val next=config.format()
+    private fun needsRecreation(config:Configuration, next:BoardFormat=config.format()):Boolean{
         return palette.light!=isLight(config) || boardFormat.tablet!=next.tablet ||
             boardFormat.horizontal!=next.horizontal || boardFormat.lanes!=next.lanes
     }
-    private var pendingConfiguration=false
+    private fun updateOrientation(format:BoardFormat){
+        val displayShortDp = if(Build.VERSION.SDK_INT>=30 && !format.tablet){
+            val bounds=windowManager.maximumWindowMetrics.bounds
+            (minOf(bounds.width(),bounds.height())/resources.displayMetrics.density).toInt()
+        } else 0
+        val orientation=if(format.allowRotation(displayShortDp,isInMultiWindowMode))
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if(requestedOrientation!=orientation)requestedOrientation=orientation
+    }
     internal fun selectBackground(mode:BackgroundMode){
         if(mode == backgroundMode)return
         backgroundMode=mode
         prefs.edit().putString("backgroundMode",mode.name).apply()
-        pendingConfiguration=false
+        ui.removeCallbacks(refreshConfiguration)
         if(needsRecreation(resources.configuration))recreate()
     }
     override fun onConfigurationChanged(newConfig:Configuration){
         super.onConfigurationChanged(newConfig)
-        // A resized window can cross several cell widths without changing
-        // Android's resource qualifiers or restarting this activity.
-        pendingConfiguration=needsRecreation(newConfig)
         applyPendingConfiguration()
     }
-    // A night change or resize must not discard an unsaved edit or a dialog.
+    // Read the latest window after layout, including resizes without an Activity
+    // callback. Never infer grid dimensions from the keyboard-reduced board.
     private val refreshConfiguration=Runnable{
-        if(pendingConfiguration && active && hasWindowFocus() && !board.editing && !pages.apps.multi &&
-            (dialogPage==null || settingsScroll()!=null) && !isFinishing && !isDestroyed){
-            pendingConfiguration=false
+        if(!active || isFinishing || isDestroyed || isChangingConfigurations)return@Runnable
+        val config=resources.configuration
+        val next=config.format()
+        updateOrientation(next)
+        if(needsRecreation(config,next) && hasWindowFocus() && !board.editing && !pages.apps.multi &&
+            (dialogPage==null || settingsScroll()!=null)){
             recreate()
         }
     }
     internal fun applyPendingConfiguration(){
-        if(pendingConfiguration){
-            ui.removeCallbacks(refreshConfiguration)
-            ui.post(refreshConfiguration)
-        }
+        ui.removeCallbacks(refreshConfiguration)
+        ui.post(refreshConfiguration)
     }
     private fun settingsScroll()=dialogPage?.findViewWithTag<ScrollView>("settingsScroll")
     // Retain data across configuration changes, never old views or activities.
     private data class Position(val board:Board.Session, val cubes:Map<String,StackCube>,
-                                val drawer:AppsPane.Position?, val settingsY:Int?, val settingsPage:String?)
+                                val drawer:AppsPane.Position?, val settingsY:Int?, val settingsPage:String?,
+                                val trial:NavigationTrial?)
     override fun onRetainNonConfigurationInstance():Any =
-        Position(board.session(),stackCubes.toMap(),if(pages.drawer)pages.apps.position() else null,settingsScroll()?.scrollY, dialogPage?.tag as? String)
+        Position(board.session(),stackCubes.toMap(),if(pages.drawer)pages.apps.position() else null,
+            settingsScroll()?.scrollY, dialogPage?.tag as? String, navigationTrial)
 
     override fun onCreate(state:Bundle?){
         introduceHome = state == null && !prefs.contains("deviceOnlyV2") && !prefs.contains("layout") &&
@@ -304,8 +329,10 @@ class HomeActivity:Activity(){
         setTheme(if(palette.light) R.style.MetroLight else R.style.Metro)
         super.onCreate(state)
         boardFormat=resources.configuration.format()
-        val orientation=if(boardFormat.tablet)ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        if(requestedOrientation!=orientation)requestedOrientation=orientation
+        updateOrientation(boardFormat)
+        root.addOnLayoutChangeListener { _,l,t,r,b,oldL,oldT,oldR,oldB ->
+            if(r-l!=oldR-oldL || b-t!=oldB-oldT)applyPendingConfiguration()
+        }
         val position=lastNonConfigurationInstance as? Position
         // Android may recreate Home after reclaiming its process behind another app.
         wasAway=position==null && intent.hasCategory(Intent.CATEGORY_HOME)
@@ -403,7 +430,7 @@ class HomeActivity:Activity(){
             val bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(if(palette.light)bars else 0,bars)
         }
-        if(statusBarHidden)applyStatusBar(true)
+        if(statusBarHidden)applySystemBars()
         updateWall()
         // A rotation must not restore the other grid's scroll axis or undo history.
         val session=position?.board
@@ -419,6 +446,7 @@ class HomeActivity:Activity(){
                     "languages"->languageSettings(it)
                 }
             }
+            position.trial?.attach(this)
         }
         runCatching{getSystemService(LauncherApps::class.java)?.registerCallback(changes,ui)}
         scan.run()
@@ -513,6 +541,7 @@ class HomeActivity:Activity(){
     }
     internal fun refreshGestureStatus(){
         dialogPage?.findViewWithTag<TextView>("gestureStatus")?.text=gestureStatus()
+        updateNavigationVisibility()
     }
     internal fun hideKeyboard(){
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken,0)
@@ -562,6 +591,7 @@ class HomeActivity:Activity(){
         closePage()
     }
     internal fun home(){
+        // The trial prompt is separate: testing the Home swipe must not cancel it.
         gestureDialogs.toList().asReversed().forEach { it.dismiss() }
         // HOME is also delivered when another app hands the user back to us.
         dismissPages();board.closeFolder();board.finishEdit();pages.go(false,false)
@@ -632,9 +662,9 @@ class HomeActivity:Activity(){
     }
     override fun onWindowFocusChanged(focus:Boolean){
         super.onWindowFocusChanged(focus)
-        if(focus&&statusBarHidden)applyStatusBar(true)
+        if(focus && (statusBarHidden || managedNavigation))applySystemBars()
         tileMotion.focusChanged(focus)
-        if(focus){applyPendingConfiguration(); (dialogPage as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
+        if(focus){applyPendingConfiguration(); updateNavigationVisibility(); (dialogPage as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
         if(active)syncPreviewTargets()
     }
     override fun onStart(){
@@ -646,6 +676,7 @@ class HomeActivity:Activity(){
         super.onResume()
         LanguagePacks.checkForUpdate(this)
         active=true;tileMotion.finish(keepHidden=wasAway);syncPreviewTargets();LiveFeed.resume(this);refreshStatus()
+        applyPendingConfiguration()
         weather.resume()
         if (dialogPage == null && !pages.drawer && !board.editing) weather.refreshIfDue()
         invalidateFaces();updateNotificationStatus()
@@ -692,6 +723,7 @@ class HomeActivity:Activity(){
         LiveFeed.onUpdate=null;widgets.listen(false);super.onStop()
     }
     override fun onDestroy(){
+        navigationTrial?.detach(isChangingConfigurations)
         gestureDialogs.toList().forEach { it.dismiss() }
         runCatching{getSystemService(LauncherApps::class.java)?.unregisterCallback(changes)}
         pendingFaces=false;tileMotion.finish()

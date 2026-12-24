@@ -6,11 +6,17 @@ import kotlin.math.roundToInt
  * the measured cell size, but must not reshuffle the saved coordinates. */
 internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landscape: Boolean) {
     private companion object {
+        const val TABLET_DP = 600
         const val MARGIN_DP = 16
         const val GAP_DP = 8
         const val CELL_DP = 58
     }
-    val tablet = smallestDp >= 600
+    // The smallest-width qualifier can lag the new window on unfold.
+    val tablet = smallestDp >= TABLET_DP || minOf(widthDp, heightDp) >= TABLET_DP
+    // A portrait request from the cover screen can letterbox the activity on
+    // unfold. Use the full display only to release the lock, never to size tiles.
+    fun allowRotation(displayShortDp: Int, multiWindow: Boolean) =
+        tablet || multiWindow || displayShortDp >= TABLET_DP
     val horizontal = tablet && landscape
     val footerDp = if (horizontal) 60 else 0
     private val crossDp = if (horizontal) heightDp - footerDp else widthDp

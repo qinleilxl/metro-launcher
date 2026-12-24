@@ -18,32 +18,38 @@ internal val Context.compatibleOS get() = deviceFamily == DeviceFamily.XIAOMI
 internal const val NAV_GRANT = "android.permission.WRITE_SECURE_SETTINGS"
 internal val Context.hasNavGrant get() = checkSelfPermission(NAV_GRANT) == PackageManager.PERMISSION_GRANTED
 
-private const val FULL = "force_fsg_nav_bar"
-private const val MODE = "navigation_mode"
+internal const val FULL_SCREEN_NAV = "force_fsg_nav_bar"
+internal const val NAVIGATION_MODE = "navigation_mode"
 
 internal class NavigationBar(private val context: Context) : BarStore {
     private val resolver = context.contentResolver
     private val prefs = context.gesturePrefs
+    private val transaction = BarTransaction(this)
 
     override fun read() = runCatching {
         // MIUI may leave the global key unset in button mode. Navigation mode must be known.
-        val full = Settings.Global.getString(resolver, FULL)?.toInt() ?: 0
-        full to Settings.Secure.getInt(resolver, MODE)
+        val full = Settings.Global.getString(resolver, FULL_SCREEN_NAV)?.toInt() ?: 0
+        full to Settings.Secure.getInt(resolver, NAVIGATION_MODE)
     }.getOrNull()
 
     override fun pending() = prefs.getBoolean("restoreButtons", false)
     override fun mark(value: Boolean) = prefs.edit().putBoolean("restoreButtons", value).commit()
     override fun setFullScreen(value: Int) = runCatching {
-        Settings.Global.putInt(resolver, FULL, value)
+        Settings.Global.putInt(resolver, FULL_SCREEN_NAV, value)
     }.getOrDefault(false)
     override fun setNavigation(value: Int) = runCatching {
-        Settings.Secure.putInt(resolver, MODE, value)
+        Settings.Secure.putInt(resolver, NAVIGATION_MODE, value)
     }.getOrDefault(false)
 
     fun hide(): Boolean = context.compatibleOS && context.hasNavGrant && context.useGestures &&
-        MetroGestures.running && BarTransaction(this).hide()
+        MetroGestures.running && transaction.hide()
 
-    fun restore(): Boolean = !pending() || (context.compatibleOS && BarTransaction(this).restore())
+    fun checkHidden(retryPartial: Boolean = false) = pending() && context.compatibleOS &&
+        context.hasNavGrant && context.useGestures && MetroGestures.running && transaction.checkHidden(retryPartial)
+
+    fun clearIfRestored() = context.compatibleOS && transaction.clearIfRestored()
+
+    fun restore(): Boolean = !pending() || (context.compatibleOS && transaction.restore())
 }
 
 // A killed service may never get onUnbind. Recover before any component can resume a session.
