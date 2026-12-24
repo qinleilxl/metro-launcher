@@ -26,18 +26,20 @@ fun main() {
         val result = PackSource.fetch(tag) { url ->
             check(url.protocol == "https")
             if (url.host == "github.com") {
-                check(url.path.endsWith("/languages-v3/metro-$tag.json"))
+                check(url.path.endsWith("/languages-v4/metro-$tag.json"))
                 Response(url, 302, "https://release-assets.githubusercontent.com/download")
             } else Response(url, 200, body = bytes)
         }
         check(result.tag == tag && result.bytes.contentEquals(bytes))
-        check(result.hash == LanguageIndex.packs[tag] && PackSource.version(tag, result.hash) == 3)
+        check(result.hash == LanguageIndex.packs[tag] && PackSource.version(tag, result.hash) == 4)
         check(PackSource.verify(bytes).tag == tag)
         check(runCatching { PackSource.verify(bytes, "other") }.isFailure)
         check(runCatching { PackSource.verify(bytes + 0, tag) }.isFailure)
     }
     val v1 = "1f9a208f023f4db60448b385a77695f0ce45ccb7c6a1dd1fa6a884faeecd7ce4"
     val v2 = "4d30be85bdb16c1d6475c073054bf48a7301c68d5ae1e731012a51bf9a66d02c"
+    val v3 = "1da59260af617d01b6d406487326cf686b455ee53492f26e3fd34b1b25b08559"
+    check(PackSource.version("fr", v3) == 3)
     check(PackSource.version("fr", v1) == 1 && PackSource.version("fr", v2) == 2)
     check(PackSource.version("it", v1) == null && PackSource.version("fr", null) == null)
     check(LanguageIndex.packs.keys == setOf("zh-Hant", "fr", "de", "it", "pt-BR", "ru"))
@@ -51,16 +53,16 @@ fun main() {
     }
     check(requests.isEmpty())
     check(runCatching { PackSource.fetch("fr", connect = ::unavailable) }.isFailure)
-    check(requests == (3 downTo 1).map { "languages-v$it/metro-fr.json" })
+    check(requests == (4 downTo 1).map { "languages-v$it/metro-fr.json" })
     requests.clear()
     check(runCatching { PackSource.fetch("fr", allowLegacy = false, connect = ::unavailable) }.isFailure)
-    check(requests == listOf("languages-v3/metro-fr.json"))
+    check(requests == listOf("languages-v4/metro-fr.json"))
     val english = File("app/src/main/assets/metro-en.json").readBytes()
     check(runCatching { PackSource.verify(english) }.isFailure)
     val french = File("language-packs/metro-fr.json").readBytes()
     check(runCatching { PackSource.fetch("fr") { url ->
-        if ("languages-v3" in url.path) Response(url, 404) else Response(url, 200, body = french)
-    } }.isFailure) // A v2 URL must not serve a v3 file.
+        if ("languages-v4" in url.path) Response(url, 404) else Response(url, 200, body = french)
+    } }.isFailure) // A v3 URL must not serve a v4 file.
     var attempts = 0
     check(runCatching { PackSource.fetch("de") { url ->
         attempts++
@@ -75,5 +77,5 @@ fun main() {
     }
     check(runCatching { PackSource.fetch("fr") { Response(it, 404) } }.isFailure)
     check(runCatching { PackSource.fetch("fr") { Response(it, 200, body = ByteArray(1024*1024+1)) } }.isFailure)
-    println("PASS: built-in and downloaded languages, v1-v3 integrity, fallback, redirects, limits and offline import.")
+    println("PASS: built-in and downloaded languages, v1-v4 integrity, fallback, redirects, limits and offline import.")
 }

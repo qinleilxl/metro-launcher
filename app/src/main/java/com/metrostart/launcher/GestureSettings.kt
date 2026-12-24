@@ -119,20 +119,21 @@ internal fun HomeActivity.gestureSettings() {
                 shizukuHelp(state)
                 return
             }
-            access = NavigationAccess(applicationContext, ::focused, { enable ->
-                if (enable) readyToHide(bar) && !hasNavGrant
+            val action = if (grant) NavigationAccess.Action.GRANT_NAVIGATION else NavigationAccess.Action.REVOKE_NAVIGATION
+            access = NavigationAccess(applicationContext, action, ::focused, {
+                if (grant) readyToHide(bar) && !hasNavGrant
                 else hasNavGrant && bar.readyToRevoke()
-            }) { enabledGrant, failure ->
+            }) { failure ->
                 if (dialog.isShowing && !isFinishing && !isDestroyed) {
                     refreshNavigation()
                     when {
                         !focused() -> toast(failure ?: tr("权限已更新，请返回手势设置查看"))
                         failure != null -> shizukuHelp(shizukuState(), failure)
-                        enabledGrant -> startNavigationTrial(bar)
+                        grant -> startNavigationTrial(bar)
                         else -> toast(tr("已撤销修改安全设置权限，基础手势仍可使用"))
                     }
                 }
-            }.also { it.start(grant) }
+            }.also { it.start() }
             refreshNavigation()
         }
         var displayed = NavigationOption.WAIT
@@ -186,7 +187,7 @@ internal fun HomeActivity.gestureSettings() {
             }
             explanation.text = when {
                 granted -> tr("隐藏和恢复无需保持 Shizuku 运行。强停 Metro 前请先恢复三键。")
-                state == ShizukuState.ABSENT -> tr("仅在需要隐藏三键时安装 Shizuku。保留三键也可以使用边缘手势。")
+                state == ShizukuState.ABSENT -> tr("保留三键也可以使用边缘手势，无需 Shizuku。")
                 state == ShizukuState.STOPPED -> tr("请在 Shizuku 中通过无线调试启动服务，再回到这里授权。")
                 state == ShizukuState.OLD -> tr("需要 Shizuku 13 或更新版本。")
                 else -> tr("隐藏三键需授予「修改安全设置」权限。权限范围较大，Metro 仅用于导航。先确认手势可用并添加恢复开关。15 秒内未确认将恢复三键。")
@@ -287,9 +288,10 @@ private fun HomeActivity.readyToHide(bar: NavigationBar) =
     compatibleOS && useGestures && MetroGestures.running && !bar.pending() &&
         homeStatus().selected && bar.read() == BarTransaction.BUTTONS
 
-private fun HomeActivity.shizukuHelp(state: ShizukuState, error: String? = null) {
+internal fun HomeActivity.shizukuHelp(state: ShizukuState, error: String? = null, home: Boolean = false) {
     val download = state == ShizukuState.ABSENT || state == ShizukuState.OLD
-    val message = error ?: if (download) tr("请从官网安装 Shizuku 13 或更新版本。安装后通过无线调试启动，回到这里点「Shizuku 一键授权并隐藏三键」。")
+    val message = error ?: if (home) tr("请先安装并启动 Shizuku 13 或更新版本，再回来点「Shizuku 一键设为默认桌面」。")
+        else if (download) tr("请从官网安装 Shizuku 13 或更新版本。安装后通过无线调试启动，回到这里点「Shizuku 一键授权并隐藏三键」。")
         else tr("请在 Shizuku 中选择「通过无线调试启动」，按提示配对并启动，显示正在运行后回到这里。小米若限制授权，请检查「USB 调试（安全设置）」。")
     showGestureDialog(AlertDialog.Builder(this).setTitle(if (error == null) state.caption else tr("未完成导航授权"))
         .setMessage(message)

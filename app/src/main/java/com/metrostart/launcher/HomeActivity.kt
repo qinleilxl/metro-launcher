@@ -65,6 +65,9 @@ class HomeActivity:Activity(){
     internal var navigationTrial: NavigationTrial? = null
     internal var notificationPrompt: AlertDialog? = null
     internal var refreshHomeGuide: ((Boolean) -> Unit)? = null
+    internal fun updateHomeStatus() {
+        dialogPage?.findViewWithTag<TextView>("homeStatus")?.text = homeCaption()
+    }
     private var introduceHome = false
     private val refreshHome = Runnable {
         if (!active || isDestroyed || isFinishing) return@Runnable
@@ -72,7 +75,7 @@ class HomeActivity:Activity(){
         val visited = returned == GuideReturn.NAVIGATION
         val first = introduceHome
         introduceHome = false
-        dialogPage?.findViewWithTag<TextView>("homeStatus")?.text = homeCaption()
+        updateHomeStatus()
         val update = refreshHomeGuide
         if (update != null) update(visited)
         else if (navigationTrial == null && gestureDialogs.isEmpty() && (visited ||

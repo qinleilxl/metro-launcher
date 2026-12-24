@@ -4,6 +4,11 @@ fun main() {
     val brands = mapOf("vivo" to DeviceFamily.VIVO, "iQOO" to DeviceFamily.VIVO,
         "Xiaomi" to DeviceFamily.XIAOMI, "POCO" to DeviceFamily.XIAOMI, "redmi" to DeviceFamily.XIAOMI,
         "OPPO" to DeviceFamily.OPPO, "onePlus" to DeviceFamily.ONEPLUS, "realme" to DeviceFamily.REALME,
+        "ZTE" to DeviceFamily.ZTE, "zTe corporation" to DeviceFamily.ZTE,
+        "nubia" to DeviceFamily.NUBIA, "Nubia Technology Co., Ltd." to DeviceFamily.NUBIA,
+        "REDMAGIC" to DeviceFamily.REDMAGIC, "Red Magic" to DeviceFamily.REDMAGIC,
+        "red_magic" to DeviceFamily.REDMAGIC, "red-magic" to DeviceFamily.REDMAGIC,
+        "notzte" to DeviceFamily.OTHER, "nubiaphone" to DeviceFamily.OTHER,
         "huawei" to DeviceFamily.HUAWEI, "HONOR" to DeviceFamily.HONOR, "Samsung" to DeviceFamily.SAMSUNG,
         "google" to DeviceFamily.GOOGLE, "unlisted" to DeviceFamily.OTHER, "notxiaomi" to DeviceFamily.OTHER)
     for ((name, expected) in brands) {
@@ -12,6 +17,8 @@ fun main() {
     }
     check(DeviceFamily.detect("Huawei", "HONOR") == DeviceFamily.HONOR)
     check(DeviceFamily.detect("Oppo", "oneplus") == DeviceFamily.ONEPLUS)
+    check(DeviceFamily.detect("ZTE", "nubia") == DeviceFamily.NUBIA)
+    check(DeviceFamily.detect("nubia", "REDMAGIC") == DeviceFamily.REDMAGIC)
     check(SystemNavigation.read(null) == SystemNavigation.UNKNOWN)
     check(SystemNavigation.read(1 to 0) == SystemNavigation.UNKNOWN)
     check(SystemNavigation.read(0 to 1) == SystemNavigation.UNKNOWN)

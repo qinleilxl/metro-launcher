@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.metrostart.launcher" android:versionCode="73" android:versionName="0.3.67">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.metrostart.launcher" android:versionCode="74" android:versionName="0.3.68">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Explicit selection followed by the system's own uninstall confirmation. -->
@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
-    <!-- Optional Shizuku or ADB grant for the two Xiaomi navigation keys. -->
+    <!-- Optional Shizuku for HOME selection. Only Xiaomi navigation uses WRITE_SECURE_SETTINGS. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>

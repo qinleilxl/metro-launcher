@@ -1,8 +1,14 @@
-# Metro Launcher 0.3.67
+# Metro Launcher 0.3.68
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.67 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.67/Metro-Launcher-0.3.67.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.67/Metro-Launcher-0.3.67.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.67) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.68 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.68/Metro-Launcher-0.3.68.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.68/Metro-Launcher-0.3.68.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.68) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.68 · Shizuku 一键设为默认桌面
+
+- **[努比亚、中兴和红魔](docs/guide.md#用-shizuku-设置默认桌面)**　若默认应用列表只有系统桌面，打开「桌面设置 → 默认桌面」，点「Shizuku 一键设为默认桌面」。其他品牌在尝试系统选择后仍未设为默认，或已连接 Shizuku 时，也可使用这个入口。
+- **只更改当前用户的桌面**　保留系统桌面，不更改导航方式。操作后会核对系统的默认桌面和主页键目标。部分系统可能拒绝或重置选择，请再按主页键或上滑验证。
+- **语言包**　新增引导已翻译为全部支持的语言。已安装的旧语言包仍可使用，也可更新到 [v4](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v4)。
 
 ## 0.3.67 · 通知与播放控制、折叠屏和手势
 
@@ -16,7 +22,7 @@
 - **[第三方图标包](docs/guide.md#第三方图标包)**　在「桌面设置 → Metro 图标库 → 图标包」预览和应用，也能单独换图标。应用列表可同步磁贴的分层图标背景、自选颜色和图片。
 - **编辑和滚动**　编辑时滑过其他磁贴可滚动桌面。按住约 0.22 秒切换选中项，手指接着移动就能拖动。隐藏状态栏后，首排磁贴会向上利用这部分空间。
 - **按压反馈**　磁贴和 Android 小组件会向触点倾斜。编辑时其他磁贴轻轻漂浮，退出时平滑归位。应用列表的长按菜单会随深浅主题切换黑白配色。
-- **语言 / Language**　简体中文和英语内置。繁体中文、意大利语、法语、德语、巴西葡萄牙语和俄语可在桌面设置中[按需下载](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v3)。默认只自动更新正在使用的语言包，失败时继续使用旧版。
+- **语言 / Language**　简体中文和英语内置。繁体中文、意大利语、法语、德语、巴西葡萄牙语和俄语可在桌面设置中[按需下载](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v4)。默认只自动更新正在使用的语言包，失败时继续使用旧版。
 
 ## 0.3.42 · 平板布局与磁贴定制
 
@@ -100,7 +106,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.67.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.68.apk.sha256`。
 
 ## 维护语言包
 

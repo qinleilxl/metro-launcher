@@ -13,7 +13,7 @@ internal object PackSource {
     const val SYSTEM = "system"
     const val BUILTIN = "zh-Hans"
     const val ENGLISH = "en"
-    const val LATEST = 3
+    const val LATEST = 4
     private const val LIMIT = 1024 * 1024
     private const val RELEASES = "https://github.com/qinleilxl/metro-launcher/releases/download"
     // Previous releases stay valid offline, including after an APK upgrade.
@@ -33,6 +33,14 @@ internal object PackSource {
         "pt-BR" to "9b9b135873a42c854c730f4f4ba15d887e2e22f115fc3f4b5a665fe15094f5e1",
         "ru" to "2ca3f2439d3c63978556d6529de3b6a260280febc16b260b56aef8a02c849a06",
     )
+    private val v3 = mapOf(
+        "zh-Hant" to "eed39c80146fde93ae16047fa468b2be6b2189054a06c348ca3b9b25f88ee5c8",
+        "it" to "8ff461f6d8265c31e3b65255ebb595814537b462f801e2ba8aef4a5d6a74f2ad",
+        "fr" to "1da59260af617d01b6d406487326cf686b455ee53492f26e3fd34b1b25b08559",
+        "de" to "f830f65481aee837929acc7422e74c39e79e9d9b1051f57021fd7317d1b3f394",
+        "pt-BR" to "854edfd19a8b6b890184e45279fa62139888c5e11ab9b44b3984ee6b69424731",
+        "ru" to "e2bcd2b1e95ec97cf228ed8b351737e3f0ad928fd646760d161a490e773f92c4",
+    )
     private val hosts = setOf("github.com", "release-assets.githubusercontent.com",
         "objects.githubusercontent.com", "github-releases.githubusercontent.com")
 
@@ -50,6 +58,7 @@ internal object PackSource {
     fun version(tag: String, hash: String?): Int? = when {
         hash == null -> null
         hash == LanguageIndex.packs[tag] -> LATEST
+        hash == v3[tag] -> 3
         hash == v2[tag] -> 2
         hash == v1[tag] -> 1
         else -> null

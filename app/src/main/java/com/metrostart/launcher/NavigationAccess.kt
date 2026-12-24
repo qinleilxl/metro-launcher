@@ -28,10 +28,13 @@ internal fun Context.shizukuState(): ShizukuState = runCatching {
 /** One explicit tap, one permission request, one non-daemon service. All callbacks run on main. */
 internal class NavigationAccess(
     private val context: Context,
+    private val action: Action,
     private val focused: () -> Boolean,
-    private val safeToRun: (grant: Boolean) -> Boolean,
-    private val completed: (grant: Boolean, failure: String?) -> Unit
+    private val safeToRun: () -> Boolean,
+    private val completed: (failure: String?) -> Unit
 ) : ServiceConnection {
+    enum class Action { SET_HOME, GRANT_NAVIGATION, REVOKE_NAVIGATION }
+
     companion object {
         private var nextCode = 3200
         private var current: NavigationAccess? = null
@@ -40,9 +43,8 @@ internal class NavigationAccess(
 
     private val main = Handler(Looper.getMainLooper())
     private val args = Shizuku.UserServiceArgs(ComponentName(context, NavigationGrantService::class.java))
-        .tag("metro_nav_${Process.myUid()}").processNameSuffix("metro_nav").daemon(false).version(32)
+        .tag("metro_nav_${Process.myUid()}").processNameSuffix("metro_nav").daemon(false).version(33)
     private var code = 0
-    private var grant = false
     private var bound = false
     private var executing = false
     private var closed = false
@@ -57,10 +59,9 @@ internal class NavigationAccess(
         }
     }
 
-    fun start(enable: Boolean) {
-        if (busy || closed || !context.compatibleOS) return
+    fun start() {
+        if (busy || closed || (action != Action.SET_HOME && !context.compatibleOS)) return
         current = this
-        grant = enable
         code = ++nextCode
         main.postDelayed(timeout, 60_000)
         whenFocused { requestPermission() }
@@ -91,7 +92,7 @@ internal class NavigationAccess(
 
     private fun bind() {
         if (bound || current !== this) return
-        if (!safeToRun(grant)) return finish(tr("导航状态已改变，请检查三键设置后重试。"))
+        if (!safeToRun()) return finish(tr("导航状态已改变，已取消操作。"))
         main.removeCallbacks(timeout)
         main.postDelayed(timeout, 12_000)
         runCatching {
@@ -107,24 +108,42 @@ internal class NavigationAccess(
 
     private fun execute(service: IBinder) {
         if (current !== this || !bound || executing || closed) return
-        if (!safeToRun(grant)) return finish(tr("导航状态已改变，已取消操作。"))
+        if (!safeToRun()) return finish(tr("导航状态已改变，已取消操作。"))
         executing = true
-        val requested = grant
         val request = code
-        thread(name = "MetroNavPermission") {
+        thread(name = "MetroShizuku") {
             val success = runCatching {
-                INavigationGrant.Stub.asInterface(service).setGranted(requested)
+                val remote = INavigationGrant.Stub.asInterface(service)
+                when (action) {
+                    Action.SET_HOME -> remote.setDefaultHome()
+                    Action.GRANT_NAVIGATION -> remote.setGranted(true)
+                    Action.REVOKE_NAVIGATION -> remote.setGranted(false)
+                }
             }.getOrDefault(false)
             main.post {
                 if (current !== this || code != request) return@post
                 executing = false
+                if (closed) return@post finish(null)
+                if (action == Action.SET_HOME) {
+                    // Role and intent resolution can update on separate callbacks.
+                    // A successful shell exit alone does not prove the switch.
+                    return@post verifyHome()
+                }
+                val requested = action == Action.GRANT_NAVIGATION
                 // Check Android's actual grant. A Shizuku approval alone is insufficient.
                 if (!success || context.hasNavGrant != requested) {
                     finish(tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。"))
-                } else if (requested && !closed) whenFocused { finish(null) }
+                } else if (requested) whenFocused { finish(null) }
                 else finish(null)
             }
         }
+    }
+
+    private fun verifyHome(attempt: Int = 0) {
+        if (current !== this || closed) return
+        if (attempt > 0 && context.homeStatus().selected) return finish(null)
+        if (attempt >= 6) return finish(tr("系统未确认 Metro 为默认桌面。请检查系统的默认应用设置。"))
+        main.postDelayed({ verifyHome(attempt + 1) }, 250)
     }
 
     override fun onServiceDisconnected(name: ComponentName) {
@@ -150,6 +169,6 @@ internal class NavigationAccess(
             runCatching { Shizuku.unbindUserService(args, this, false) }
         }
         executing = false
-        if (!closed) completed(grant, failure)
+        if (!closed) completed(failure)
     }
 }

@@ -8,7 +8,7 @@ fun main() {
         PackUpdate.current(tag, version, enabled, active)
     for (tag in listOf("zh-Hans", "en", "system", "missing")) check(ticket(tag) == null)
     check(ticket(version = null) == null && ticket(version = PackSource.LATEST) == null)
-    check(ticket(version = 1) != null && ticket(enabled = false) == null)
+    check(ticket(version = 3) != null && ticket(version = 1) != null && ticket(enabled = false) == null)
     val active = requireNotNull(ticket())
     val pack = PackSource.verify(File("language-packs/metro-fr.json").readBytes())
     val other = PackSource.verify(File("language-packs/metro-it.json").readBytes())
@@ -21,7 +21,7 @@ fun main() {
     // Switching away and back, removing the pack, opting out and completing
     // a manual upgrade all invalidate an outstanding background request.
     for (changed in listOf(ticket("it"), ticket(active = Any()), ticket(version = null),
-            ticket(enabled = false), ticket(version = 3))) {
+            ticket(enabled = false), ticket(version = PackSource.LATEST))) {
         check(!active.applyIfCurrent(pack, changed, ::save))
     }
     check(!active.applyIfCurrent(other, ticket(), ::save))

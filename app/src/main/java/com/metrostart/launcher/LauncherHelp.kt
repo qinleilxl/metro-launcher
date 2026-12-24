@@ -22,6 +22,8 @@ private fun HomeActivity.showHelp(title: String, content: String) {
 internal fun HomeActivity.homeHelp() {
     val family = deviceFamily
     val body = when (family) {
+        DeviceFamily.NUBIA, DeviceFamily.ZTE, DeviceFamily.REDMAGIC ->
+            tr("先在系统的默认应用中选择 Metro Launcher。若列表只有系统桌面，启动 Shizuku 后点「Shizuku 一键设为默认桌面」，按提示授权。\n\n请按主页键或上滑验证。部分系统会拒绝更换或在重启后恢复系统桌面。")
         DeviceFamily.VIVO -> tr("1. 在「默认桌面」点「打开安全设置」，进入「更多安全设置 → 更换系统桌面」。也可以在系统设置中搜索「更换系统桌面」。\n\n2. 打开「允许更换桌面」，关闭「点击主屏键锁定系统桌面」。部分系统叫「锁屏键锁定系统桌面」。\n\n3. 在「默认应用 → 桌面」选择 Metro Launcher。如果找不到上面的开关，直接尝试这一步。")
         DeviceFamily.XIAOMI -> tr("先选择 Metro Launcher 作为默认桌面，再点「设置系统手势」尝试全面屏手势。\n\n如果系统提示换回小米桌面，请取消并保留经典导航键。已经切回时，先选回经典导航键，再重新选择 Metro Launcher。\n\n若系统手势无法返回 Metro，可在「手势导航」中选择兼容手势。")
         DeviceFamily.OPPO, DeviceFamily.ONEPLUS, DeviceFamily.REALME -> tr("打开「设置 → 应用 → 默认应用」，在「桌面」或「主屏幕应用」中选择 Metro Launcher。\n\n如果上滑仍回到原桌面，重新打开列表确认选择。部分系统只列出自带桌面，这时可从应用图标打开 Metro。兼容手势无法更改默认桌面。")
