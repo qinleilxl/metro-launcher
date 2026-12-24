@@ -1,8 +1,14 @@
-# Metro Launcher 0.3.63
+# Metro Launcher 0.3.67
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.63 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.63/Metro-Launcher-0.3.63.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.63/Metro-Launcher-0.3.63.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.63) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.67 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.67/Metro-Launcher-0.3.67.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.67/Metro-Launcher-0.3.67.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.67) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.67 · 通知与播放控制、折叠屏和手势
+
+- **[通知与播放控制](docs/guide.md#恢复与权限)**　通知使用权已开启但服务断连时，桌面会分阶段重连，锁屏或离开桌面时暂停。部分播放器只在通知中提供媒体会话，现在对应磁贴也能显示播放控制。
+- **[折叠屏](docs/guide.md#平板布局)**　从外屏切到内屏时，桌面会按内屏可用空间重新排布，修复展开后磁贴放大、需要重启桌面的问题。
+- **兼容手势与三键导航**　修复解锁后边缘手势偶尔失效的问题。改进小米设备上的 Shizuku 授权流程，试用隐藏三键时，返回桌面或折叠屏幕会保留原来的确认倒计时。其他应用中的三键显示仍取决于系统。
 
 ## 0.3.63 · 文件夹、图标包和多语言
 
@@ -94,7 +100,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.63.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.67.apk.sha256`。
 
 ## 维护语言包
 
