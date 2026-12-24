@@ -706,6 +706,7 @@ class HomeActivity:Activity(){
         root.alpha=1f
     }
     override fun onPause(){
+        LiveFeed.pause()
         MetroGestures.onStatusChanged = null
         touching=false
         pages.appMenu?.close(false)

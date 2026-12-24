@@ -58,7 +58,7 @@ internal fun HomeActivity.updateNotificationPrompt(dialog:AlertDialog){
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).text=if(enabled)tr("管理权限") else tr("前往授权")
 }
 internal fun HomeActivity.authorize(){
-    LiveFeed.resume(this)
+    LiveFeed.retryNow()
     val dialog=AlertDialog.Builder(this).setTitle(tr("通知使用权")).setMessage("")
         .setPositiveButton(tr("管理权限")){_,_->external(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
         .setNegativeButton(tr("完成"),null).create()

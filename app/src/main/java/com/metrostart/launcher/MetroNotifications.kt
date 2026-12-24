@@ -1,9 +1,14 @@
 package com.metrostart.launcher
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -12,6 +17,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -25,6 +31,22 @@ object LiveFeed {
     private val notifyUI = Runnable { pendingUpdate = false; onUpdate?.invoke() }
     private var pendingBind: Runnable? = null
     private val bindRetry = ListenerRetry()
+    private var foregroundApp: Context? = null
+    private const val LISTENERS = "enabled_notification_listeners"
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) cancelBind()
+            else if (!connected) retryNow()
+        }
+    }
+    private val accessChanges = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean) {
+            val app = foregroundApp ?: return
+            // Another listener's grant can change too. Preserve our current delay.
+            if (enabled(app) && pendingBind == null) retryNow()
+            changed()
+        }
+    }
     var onUpdate: (() -> Unit)? = null
     internal var connection: MetroNotifications? = null
         private set
@@ -54,34 +76,64 @@ object LiveFeed {
         return own
     }
 
-    fun enabled(context: Context): Boolean {
+    // A failed lookup must not authorize access or permanently stop recovery.
+    private fun access(context: Context): Boolean? {
         val component = ComponentName(context, MetroNotifications::class.java)
-        val granted = runCatching {
+        return runCatching {
             if (Build.VERSION.SDK_INT >= 27) {
                 context.getSystemService(NotificationManager::class.java)
-                    ?.isNotificationListenerAccessGranted(component) == true
+                    ?.isNotificationListenerAccessGranted(component)
             } else {
-                Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+                Settings.Secure.getString(context.contentResolver, LISTENERS)
                     ?.split(':')?.any { ComponentName.unflattenFromString(it) == component } == true
             }
-        }.getOrDefault(false)
-        if (!granted) {
+        }.getOrNull()
+    }
+
+    fun enabled(context: Context): Boolean {
+        val granted = access(context)
+        if (granted != true) {
             if (Looper.myLooper() === Looper.getMainLooper()) {
-                cancelBind()
+                if (granted == false) cancelBind()
                 // A transient permission lookup failure is not a framework
                 // disconnect. Drop all data, but keep the live binding usable.
                 connection?.suspendData()
             } else main.post { enabled(context.applicationContext) }
         }
-        return granted
+        return granted == true
     }
 
-    /** Called from HomeActivity.onResume, including returns from notification access settings. */
+    /** Observe unlocks and grant changes only while Home is resumed. */
     fun resume(context: Context) {
+        val app = context.applicationContext
+        if (foregroundApp == null) {
+            foregroundApp = app
+            app.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            })
+            // Some ROMs disallow observing secure settings. Every request also
+            // checks the actual grant immediately before calling the framework.
+            runCatching { app.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(LISTENERS), false, accessChanges) }
+        }
+        retryNow()
+    }
+
+    fun pause() {
+        val app = foregroundApp ?: return
+        foregroundApp = null
+        cancelBind()
+        app.unregisterReceiver(screen)
+        runCatching { app.contentResolver.unregisterContentObserver(accessChanges) }
+    }
+
+    fun retryNow() {
+        val app = foregroundApp ?: return
         cancelBind()
         bindRetry.resume()
-        if (!enabled(context)) return
-        connection?.refresh() ?: scheduleBind(context)
+        if (connected) connection?.refresh()
+        else if (access(app) != false) scheduleBind()
     }
 
     private fun cancelBind() {
@@ -89,20 +141,22 @@ object LiveFeed {
         pendingBind = null
     }
 
-    private fun scheduleBind(context: Context) {
+    private fun scheduleBind() {
+        val app = foregroundApp ?: return
         if (connected || pendingBind != null) return
-        // Give Android time to bind normally. Retry a missed callback while
-        // Home is visible, with a finite budget even if the service keeps dying.
         val delay = bindRetry.delayMs(SystemClock.elapsedRealtime()) ?: return
-        val app = context.applicationContext
         val task = Runnable {
             pendingBind = null
-            if (connected || !enabled(app)) return@Runnable
+            if (foregroundApp == null || connected ||
+                app.getSystemService(PowerManager::class.java)?.isInteractive != true ||
+                app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return@Runnable
+            val granted = access(app)
+            if (granted == false) return@Runnable
             bindRetry.requested(SystemClock.elapsedRealtime())
-            runCatching {
+            if (granted == true) runCatching {
                 NotificationListenerService.requestRebind(ComponentName(app, MetroNotifications::class.java))
             }
-            if (onUpdate != null) scheduleBind(app)
+            scheduleBind()
         }
         pendingBind = task
         main.postDelayed(task, delay)
@@ -112,14 +166,16 @@ object LiveFeed {
         cancelBind()
         if (connection !== source) connection?.disconnect()
         connection = source
+        bindRetry.connected(SystemClock.elapsedRealtime())
         changed()
     }
 
     internal fun clear(source: MetroNotifications, reconnect: Boolean) {
         if (connection === source) {
             connection = null
+            bindRetry.disconnected(SystemClock.elapsedRealtime())
             changed()
-            if (reconnect) scheduleBind(source)
+            if (reconnect && foregroundApp != null && access(source) != false) scheduleBind()
         }
     }
 
