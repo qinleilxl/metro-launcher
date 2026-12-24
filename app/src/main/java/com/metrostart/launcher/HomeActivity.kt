@@ -43,6 +43,8 @@ class HomeActivity:Activity(){
     private val ui=Handler(Looper.getMainLooper())
     private val root by lazy{FrameLayout(this)}
     private val wallpaper by lazy{ImageView(this)}
+    // Keep the opaque canvas and wallpaper in the frame captured during app handoff.
+    private val contentLayer by lazy{FrameLayout(this)}
     internal val stackCubes=mutableMapOf<String,StackCube>()
     private var dialogPage:View?=null
     private val parents = java.util.ArrayDeque<View>()
@@ -137,7 +139,7 @@ class HomeActivity:Activity(){
     private var lastScan=0L
     private var wasAway=false
     private var pendingFaces=false
-    private val tileMotion by lazy { TileMotion(root) {
+    private val tileMotion by lazy { TileMotion(contentLayer) {
         if(pendingFaces&&!isDestroyed)refreshCatalogFaces()
     } }
     internal fun refreshCatalogFaces(){
@@ -428,7 +430,9 @@ class HomeActivity:Activity(){
         // coordinates until an edit, but commit the first placement of new pins.
         if(boardFormat.tablet && (stored==null || stored.any { it.x<0 || it.y<0 }))save(board.tiles)
         widgets.cleanup(board.tiles)
-        root.addView(pages,FILL,FILL);setContentView(root)
+        contentLayer.addView(pages,FILL,FILL)
+        root.addView(contentLayer,FILL,FILL)
+        setContentView(root)
         // PhoneWindow needs an installed decor view before it can supply the controller.
         if(Build.VERSION.SDK_INT>=30){
             val bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -555,7 +559,9 @@ class HomeActivity:Activity(){
         pages.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         v.isClickable=true
         v.isFocusableInTouchMode=true
-        root.addView(v,FILL,FILL)
+        contentLayer.addView(v,FILL,FILL)
+        // A full-page folder keeps its plain background even as its tiles leave.
+        wallpaper.visibility=View.INVISIBLE
         dialogPage=v
         updateTopInset()
         v.requestFocus()
@@ -570,10 +576,11 @@ class HomeActivity:Activity(){
     internal fun closePage(){
         val v=dialogPage?:return
         hideKeyboard()
-        root.removeView(v)
+        contentLayer.removeView(v)
         dialogPage=null
         val previous=parents.pollLast()
         if(previous!=null)revealPage(previous,back=true,animate=true) else{
+            wallpaper.visibility=View.VISIBLE
             updateTopInset()
             pages.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             syncPreviewTargets()
@@ -586,7 +593,7 @@ class HomeActivity:Activity(){
         dialogPage?.let {
             if(it===v)return
             parents.addLast(it)
-            root.removeView(it)
+            contentLayer.removeView(it)
         }
         revealPage(v,back=false,animate=animate)
     }
@@ -706,7 +713,7 @@ class HomeActivity:Activity(){
     private fun revealHome(animate:Boolean){
         // Set the first return pose before showing the container, in the same draw.
         if(animate)playTiles()
-        root.alpha=1f
+        contentLayer.alpha=1f
     }
     override fun onPause(){
         LiveFeed.pause()
@@ -724,7 +731,7 @@ class HomeActivity:Activity(){
     override fun onStop(){
         // A real departure, not a focus change from a dialog or another Home press.
         wasAway=getSystemService(PowerManager::class.java)?.isInteractive==true
-        // Release hardware layers behind the empty exit frame. Only revealHome uncovers them.
+        // Restore the tiles behind the background-only exit frame until revealHome.
         tileMotion.finish(keepHidden=tileMotion.dispatched)
         LiveFeed.onUpdate=null;widgets.listen(false);super.onStop()
     }

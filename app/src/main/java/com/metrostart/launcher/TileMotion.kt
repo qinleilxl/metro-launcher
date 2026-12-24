@@ -151,8 +151,8 @@ internal class TileMotion(private val host: View, private val onIdle: () -> Unit
         }
     }
 
-    // The system may capture Home as soon as startActivity is called. Submit the
-    // final empty frame first, including the board behind an open folder.
+    // The system may capture Home as soon as startActivity is called. Hide the
+    // foreground, including the board behind an open folder, but keep the backdrop.
     private fun handOff(launch: () -> Boolean) {
         host.alpha = 0f
         val ready = object : Runnable {
