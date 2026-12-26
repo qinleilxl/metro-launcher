@@ -8,7 +8,7 @@ src=app/src/main/java/com/metrostart/launcher
 mkdir -p build
 "$KOTLIN_HOME/bin/kotlinc" \
     "$src"/{I18n,LanguageIndex,PackSource,TileTilt,EditMotion,EdgeSwipe,BarTransaction,NavigationOption,DeviceGuide,HomeStatus,BackgroundMode,AccentColors}.kt \
-    "$src"/{AppInstance,ImageCrop,IconLibrary,IconPackIndex,GlyphData,TileGrid,FolderLayout,PeopleGrid,FrostBlur,GridMetrics,TileRules,StackCube}.kt \
+    "$src"/{AppInstance,ImageCrop,WallpaperPosition,IconLibrary,IconPackIndex,GlyphData,TileGrid,AutoLayout,FolderLayout,PeopleGrid,FrostBlur,GridMetrics,TileRules,StackCube}.kt \
     "$src"/{Badges,ListenerRetry,MusicRow,PlaybackRouting,TileWave,PhotoPan,WeatherData,WeatherCities,WidgetIndex}.kt \
     tests/*.kt -include-runtime -d build/tests.jar
 for test in tests/*.kt; do

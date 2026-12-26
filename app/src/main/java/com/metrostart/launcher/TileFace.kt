@@ -33,6 +33,7 @@ internal class Pictures(private val context:Context){
         }.getOrNull()
     }
     fun forget(name:String){cache.remove(name)}
+    fun rememberWallpaper(bitmap:Bitmap){cache.put("localWall",bitmap)}
 }
 
 internal class TileFace(

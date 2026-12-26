@@ -175,6 +175,11 @@ internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
             press{pickPictures(true)}
         }
     })
+    if(hasWall)body.addView(row().apply{
+        weight(label(tr("调整壁纸位置"),18,accentInk).apply{fitLine(12,18)},dp(48))
+        addView(symbol(R.drawable.g_chev),dp(18),dp(18))
+        press{editWallpaper()}
+    })
     val mode=Switch(this).apply{
         text=tr("磁贴透景");textSize=19f;setTextColor(palette.foreground)
         isChecked=prefs.getBoolean("windowTiles",true)
@@ -222,7 +227,7 @@ internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
 }
 
 internal fun HomeActivity.instructions() {
-        choose(tr("使用指南"), listOf(tr("默认桌面"), tr("手势兼容模式"), tr("固定与整理磁贴"), tr("聚合磁贴"), tr("应用分身"))) { index ->
+        choose(tr("使用指南"), listOf(tr("默认桌面"), tr("手势兼容模式"), tr("固定与整理磁贴"), tr("自动布局"), tr("调整壁纸位置"), tr("聚合磁贴"), tr("应用分身"))) { index ->
             if (index == 0) homeHelp()
             else if (index == 1) gestureHelp()
             else {
@@ -233,7 +238,9 @@ internal fun HomeActivity.instructions() {
                         else tr("左滑打开应用列表，长按应用即可固定或多选。")
                         tr("固定与整理磁贴") to tr("{0}\n\n长按磁贴进入编辑。按住其他磁贴片刻即可选中，直接滑动可滚动桌面。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。", intro)
                     }
-                    3 -> tr("聚合磁贴") to tr("在桌面设置中新建聚合磁贴，最多放入 6 个应用。\n\n长按聚合磁贴，点「设置 → 设置应用与位置」。长按图标拖到另一面可互换，拖到空位可移动。点图标更换应用，右上角 × 移除，右下角齿轮单独设置。点「撤销」还原上一步，点「完成」保存布局。\n\n按住磁贴直到轻轻下沉，再滑动切换应用。手指不用抬起，可以先横滑再竖滑，也可以先竖滑再横滑。直接滑动可滚动桌面。")
+                    3 -> tr("自动布局") to tr("长按桌面磁贴，点「自动布局」预览全部已固定的磁贴。点「换一换」试试其他排列，也可以点模板名自己选。返回不会保存。\n\n点「应用布局」后，可在桌面底部点「撤销」。提示消失后，长按磁贴也能撤销。")
+                    4 -> tr("调整壁纸位置") to tr("在「颜色与壁纸」选图，或点「调整壁纸位置」。单指拖动，用双指或滑杆缩放。关闭「预览磁贴」可单独查看壁纸。\n\n「重置取景」会将图片居中，缩放恢复到 100%。点「保存」生效，返回或取消会保留原设置。")
+                    5 -> tr("聚合磁贴") to tr("在桌面设置中新建聚合磁贴，最多放入 6 个应用。\n\n长按聚合磁贴，点「设置 → 设置应用与位置」。长按图标拖到另一面可互换，拖到空位可移动。点图标更换应用，右上角 × 移除，右下角齿轮单独设置。点「撤销」还原上一步，点「完成」保存布局。\n\n按住磁贴直到轻轻下沉，再滑动切换应用。手指不用抬起，可以先横滑再竖滑，也可以先竖滑再横滑。直接滑动可滚动桌面。")
                     else -> tr("应用分身") to tr("在手机系统中创建分身，再到「所有应用」搜索「分身」。带 Ⅱ 标识的应用可以单独固定。部分系统只在自带桌面显示分身。")
                 }
                 AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton(tr("知道了"),null).show()
@@ -255,28 +262,26 @@ internal fun HomeActivity.importPictures(data:Intent,wall:Boolean){
     val clip=data.clipData
     val uris=if(clip==null)listOfNotNull(data.data) else (0 until minOf(clip.itemCount,12)).mapNotNull{clip.getItemAt(it).uri}
     if(uris.isEmpty())return
+    if(wall)return editWallpaper(uris.first())
     io.execute{
         var count=0
-        for(uri in uris.take(if(wall)1 else 12)){
+        for(uri in uris.take(12)){
             if(uri.scheme!="content")continue
             runCatching{
-                val limit=if(wall)1920 else 960
-                val bitmap=decodePicture(uri,limit,panorama=!wall)
-                val name=if(wall)"localWall" else "local$count"
+                val bitmap=decodePicture(uri,960,panorama=true)
+                val name="local$count"
                 val tmp=File(filesDir,"$name.tmp")
                 tmp.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,89,it))}
                 check(tmp.renameTo(File(filesDir,"$name.jpg")))
                 pictures.forget(name);count++
             }
         }
-        if(!wall&&count>0)for(i in count..11){File(filesDir,"local$i.jpg").delete();pictures.forget("local$i")}
+        if(count>0)for(i in count..11){File(filesDir,"local$i.jpg").delete();pictures.forget("local$i")}
         if(count>0){
-            val edit=prefs.edit()
-            if(wall)edit.putString("wall","localWall").putBoolean("showWall",true) else edit.putInt("photoCount",count)
-            edit.apply()
+            prefs.edit().putInt("photoCount",count).apply()
         }
         runOnUiThread{if(!isDestroyed){
-            if(count==0)toast(tr("无法读取图片"))else{if(!wall)album.manualChanged();updateWall();home();toast(if(wall)tr("已设置背景") else tr("已导入 {0} 张照片", count))}
+            if(count==0)toast(tr("无法读取图片"))else{album.manualChanged();updateWall();home();toast(tr("已导入 {0} 张照片", count))}
         }}
     }
 }

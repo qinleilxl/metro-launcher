@@ -42,7 +42,9 @@ class HomeActivity:Activity(){
     internal val io=Executors.newSingleThreadExecutor()
     private val ui=Handler(Looper.getMainLooper())
     private val root by lazy{FrameLayout(this)}
-    private val wallpaper by lazy{ImageView(this)}
+    private val wallpaper by lazy{WallpaperLayer(this)}
+    internal var wallPosition=WallpaperPosition()
+        private set
     // Keep the opaque canvas and wallpaper in the frame captured during app handoff.
     private val contentLayer by lazy{FrameLayout(this)}
     internal val stackCubes=mutableMapOf<String,StackCube>()
@@ -216,7 +218,7 @@ class HomeActivity:Activity(){
     internal val boardControlsInset get() = controlsTop - startTop
     internal fun updateTopInset(){
         if(Build.VERSION.SDK_INT<28)return
-        val top=if(dialogPage==null)startTop else controlsTop
+        val top=if(dialogPage==null || dialogPage is WallpaperEditor)startTop else controlsTop
         if(root.paddingTop!=top)root.setPadding(root.paddingLeft,top,root.paddingRight,root.paddingBottom)
         // Keep the two pages at their own heights throughout a horizontal swipe.
         pages.apps.apply {
@@ -390,8 +392,6 @@ class HomeActivity:Activity(){
                 insets
             }
         }
-        wallpaper.scaleType=ImageView.ScaleType.CENTER_CROP
-        wallpaper.alpha=.72f
         root.addView(wallpaper,FILL,FILL)
         board.rules=TileRules(catalog::pinKey)
         board.canGroup=catalog::canGroup
@@ -500,13 +500,23 @@ class HomeActivity:Activity(){
     }
     internal fun updateWall(){
         val bitmap=if(prefs.getBoolean("showWall",true))pictures.get(prefs.getString("wall","").orEmpty()) else null
+        renderWallpaper(bitmap, savedWallpaperPosition())
+        widgets.refreshTheme()
+        board.accent=accent;pages.apps.update()
+    }
+    internal fun renderWallpaper(bitmap:android.graphics.Bitmap?,position:WallpaperPosition){
+        wallPosition=position
         wallVisible=bitmap!=null
         peopleFrost.source(bitmap)
         val cut=prefs.getBoolean("windowTiles",true)
         board.cutout=if(cut)bitmap else null
-        wallpaper.setImageBitmap(if(cut)null else bitmap)
-        widgets.refreshTheme()
-        board.accent=accent;pages.apps.update();invalidateFaces()
+        wallpaper.image=if(cut)null else bitmap
+        invalidateFaces()
+    }
+    internal fun moveWallpaper(position:WallpaperPosition){
+        wallPosition=position
+        wallpaper.invalidate()
+        board.invalidateWallpaper()
     }
     private fun contentViews()=board.tileViews().mapNotNull{(it as? ViewGroup)?.getChildAt(0)}
     private fun faces()=contentViews().mapNotNull{if(it is StackFace)it.current else it as? TileFace}+
@@ -561,7 +571,7 @@ class HomeActivity:Activity(){
         v.isFocusableInTouchMode=true
         contentLayer.addView(v,FILL,FILL)
         // A full-page folder keeps its plain background even as its tiles leave.
-        wallpaper.visibility=View.INVISIBLE
+        wallpaper.visibility=if(v is WallpaperEditor)View.VISIBLE else View.INVISIBLE
         dialogPage=v
         updateTopInset()
         v.requestFocus()

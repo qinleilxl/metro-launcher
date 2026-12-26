@@ -131,16 +131,17 @@ internal class PeopleWall(private val view: TileFace, layout: String, private va
         transmission = 255 - baseAlpha
         layers = if (frost == 0 || transmission == 0) null else view.home.peopleFrost.levels()
         val image = layers?.firstOrNull() ?: return
-        // Match the board's CENTER_CROP and actual scroll offset, or the editor preview's crop.
+        // Sample the same region as the wallpaper beneath this face.
         val area = if (preview) view else view.home.board
+        if (area.width <= 0 || area.height <= 0) { layers = null; return }
         area.getLocationInWindow(viewport)
         view.getLocationInWindow(location)
-        val scale = maxOf(area.width.toFloat() / image.width, area.height.toFloat() / image.height)
-        val left = viewport[0] - location[0] + (area.width - image.width * scale) * .5f
-        val top = viewport[1] - location[1] + (area.height - image.height * scale) * .5f
+        val frame = view.home.wallPosition.frame(image.width, image.height, area.width, area.height)
+        val left = viewport[0] - location[0] + frame.left
+        val top = viewport[1] - location[1] + frame.top
         val sx = w / view.width
         val sy = h / view.height
-        backdrop.set(left * sx, top * sy, (left + image.width * scale) * sx, (top + image.height * scale) * sy)
+        backdrop.set(left * sx, top * sy, (left + frame.width) * sx, (top + frame.height) * sy)
     }
 
     private fun glass(c: Canvas, slot: Int, tone: Int, width: Float, height: Float) {

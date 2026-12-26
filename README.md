@@ -1,8 +1,14 @@
-# Metro Launcher 0.3.69
+# Metro Launcher 0.3.73
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.69 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.69/Metro-Launcher-0.3.69.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.69/Metro-Launcher-0.3.69.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.69) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.73 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.73/Metro-Launcher-0.3.73.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.73/Metro-Launcher-0.3.73.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.73) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.73 · 自动布局与壁纸取景
+
+- **[自动布局](docs/guide.md#自动布局)**　长按桌面磁贴，点「自动布局」预览全部已固定的磁贴。点「换一换」试试其他排列，或从六套模板里自己选。点「应用布局」后可以一键撤销。
+- **[壁纸取景](docs/guide.md#壁纸取景)**　选图后直接在桌面上拖动、缩放，随时开关磁贴预览。已设置的壁纸也可以重新取景。
+- **[语言包 v5](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v5)**　桌面设置里的「使用指南」新增这两项操作说明。内置英语和六种可下载语言同步更新。
 
 ## 0.3.69 · 改善应用启动时的壁纸显示
 
@@ -27,7 +33,7 @@
 - **[第三方图标包](docs/guide.md#第三方图标包)**　在「桌面设置 → Metro 图标库 → 图标包」预览和应用，也能单独换图标。应用列表可同步磁贴的分层图标背景、自选颜色和图片。
 - **编辑和滚动**　编辑时滑过其他磁贴可滚动桌面。按住约 0.22 秒切换选中项，手指接着移动就能拖动。隐藏状态栏后，首排磁贴会向上利用这部分空间。
 - **按压反馈**　磁贴和 Android 小组件会向触点倾斜。编辑时其他磁贴轻轻漂浮，退出时平滑归位。应用列表的长按菜单会随深浅主题切换黑白配色。
-- **语言 / Language**　简体中文和英语内置。繁体中文、意大利语、法语、德语、巴西葡萄牙语和俄语可在桌面设置中[按需下载](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v4)。默认只自动更新正在使用的语言包，失败时继续使用旧版。
+- **语言 / Language**　简体中文和英语内置。繁体中文、意大利语、法语、德语、巴西葡萄牙语和俄语可在桌面设置中[按需下载](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v5)。默认只自动更新正在使用的语言包，失败时继续使用旧版。
 
 ## 0.3.42 · 平板布局与磁贴定制
 
@@ -73,6 +79,8 @@
 ## 磁贴与个性化
 
 - **设置和应用列表** 设置内可搜索、跳转分类和切换列表布局。应用列表支持首字母、类别或无分组，可调整搜索位置与板块顺序。
+- **自动布局** 长按桌面磁贴，点编辑栏的「自动布局」即可预览推荐排列。可以换一换或指定模板，点「应用布局」返回桌面，可直接撤销。
+- **壁纸取景** 在「颜色与壁纸」选图后，直接在桌面上拖动、缩放，满意后再保存。已设置的图片可以随时重新取景。
 - **单块定制** 从编辑工具栏或「桌面设置 → 磁贴」打开相同的定制页。外观和通知可以按应用配置，人脉支持四种网格布局，优先显示联系人照片，可以开启「用名字首字补齐空位」和局部轮换。
 - **动画** 在「桌面设置 → 动画」预览应用启动、回到桌面和页面切换，调整速度。动态磁贴支持翻转、四向探出、淡变、缩放、卡片滑动和无动画。
 - **聚合磁贴** 可连续横竖翻面、单独设置每个应用、拖动换位。[查看操作说明](docs/guide.md#整理磁贴)。
@@ -111,7 +119,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.69.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.73.apk.sha256`。
 
 ## 维护语言包
 

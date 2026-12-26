@@ -90,6 +90,9 @@ private fun HomeActivity.settingsDestinations(more:Boolean):List<Destination> = 
     item(tr("帮助与管理"),tr("使用指南"),tr("桌面手势、应用分身与常见问题"),R.drawable.g_help){instructions()}
     item(tr("帮助与管理"),tr("恢复初始布局"),tr("保留应用和个性化设置"),R.drawable.g_reset){resetPrompt()}
     if(more){
+        item(tr("个性化"),tr("调整壁纸位置"),tr("颜色与壁纸"),R.drawable.g_edit){
+            if(prefs.getString("wall","").isNullOrBlank())pickPictures(true) else editWallpaper()
+        }
         item(tr("个性化"),tr("隐藏状态栏"),tr("颜色与壁纸 · 仅在 Metro 桌面内生效"),R.drawable.g_theme){appearanceSettings()}
         item(tr("磁贴"),tr("人脉头像"),tr("照片、名字首字、布局、收藏和通讯录"),R.drawable.g_people){customizeApp("people")}
         item(tr("磁贴"),tr("照片轮播"),tr("相册和图片来源"),R.drawable.g_photo){album.options()}
@@ -101,6 +104,7 @@ private fun HomeActivity.settingsDestinations(more:Boolean):List<Destination> = 
         item(tr("动效"),tr("动态磁贴动画"),tr("翻转、探出、卡片滑动、淡变与缩放"),R.drawable.g_clock){globalLiveStyle()}
         item(tr("动效"),tr("动画速度"),tr("整体、启动、页面、跟随系统与减少动态效果"),R.drawable.g_swipe){motionSettings()}
         item(tr("开始屏幕"),tr("批量固定应用"),tr("多选添加到桌面"),R.drawable.g_apps){batchMode()}
+        item(tr("开始屏幕"),tr("自动布局"),tr("固定与整理")+" · "+tr("随机布局"),R.drawable.g_cells){autoLayout()}
         item(tr("开始屏幕"),tr("在桌面展开文件夹"),tr("固定与整理"),R.drawable.g_files){organizeSettings()}
         item(tr("开始屏幕"),tr("新建文件夹"),tr("合并多个应用"),R.drawable.g_files){createGroup(false)}
         item(tr("开始屏幕"),tr("新建聚合磁贴"),tr("立方体，最多六个应用"),R.drawable.g_cells){createGroup(true)}
@@ -179,6 +183,7 @@ private fun HomeActivity.organizeSettings(){
     p.entry(tr("固定内置磁贴"),tr("把移除的系统磁贴添加回来"),R.drawable.g_pin){pinBuiltins()}
     p.entry(tr("添加 Android 小组件"),tr("按应用浏览或搜索小组件"),R.drawable.g_widget){widgets.choose()}
     p.heading(tr("整理"))
+    p.entry(tr("自动布局"),tr("预览并调整所有已固定磁贴的排列和大小"),R.drawable.g_cells){autoLayout()}
     p.entry(tr("编辑开始屏幕"),tr("移动、缩放、撤销和整理"),R.drawable.g_edit){home();board.edit()}
     p.entry(tr("新建文件夹"),tr("一块磁贴收纳多个应用"),R.drawable.g_files){createGroup(false)}
     p.body.addView(Switch(this).apply {

@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -67,7 +68,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             }
             canvas.translate((scroll.scrollX-anchor.left).toFloat(), (scroll.scrollY-anchor.top).toFloat())
         }
-        val box = ImageCrop().frame(image.width, image.height,
+        val box = home.wallPosition.frame(image.width, image.height,
             if (anchor == null) w else width, if (anchor == null) h else height)
         canvas.drawColor(if (cutout == null) palette.background else Color.BLACK)
         canvas.drawBitmap(image, null, RectF(box.left, box.top, box.left + box.width, box.top + box.height),
@@ -86,6 +87,15 @@ class Board(context: HomeActivity) : FrameLayout(context) {
             field = value
             holders.values.forEach { it.invalidate() }
         }
+    internal fun invalidateWallpaper() {
+        for (holder in holders.values) if (inView(holder)) {
+            if (cutout != null) holder.invalidate()
+            val child = holder.getChildAt(0)
+            val face = if (child is StackFace) child.current else child as? TileFace
+            if (face?.key == "people") face.invalidate()
+        }
+        if (cutout != null) inlineFolder?.invalidateCells()
+    }
     var tiles: List<Tile> = emptyList()
         private set
     var editing = false
@@ -168,7 +178,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     }
     private fun tool(name: String, symbol: String, action: () -> Unit): LinearLayout {
         val box = LinearLayout(context).apply {
-            val stacked = I18n.locale.language != "zh"
+            // Six actions share a phone-width bar when a tile is selected.
+            val stacked = I18n.locale.language != "zh" || resources.configuration.screenWidthDp < 600
             if (stacked) orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             contentDescription = name
@@ -198,6 +209,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         commit(placement.normalize(tiles, compact = true))
         scrollToOffset(0, smooth = true)
     }
+    private val autoLayout = tool(tr("自动布局"), "layout") { home.autoLayout() }
     private val configure = tool(tr("设置"), "settings") {
         val tile = tiles.find { it.id == selected } ?: return@tool
         if (!configurable(tile)) return@tool
@@ -214,15 +226,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 grid.placeHandles()
                 grid.invalidate()
             }
-            if (home.wallVisible) holders.values.forEach {
-                if (inView(it)) {
-                    if (cutout != null) it.invalidate()
-                    val child = it.getChildAt(0)
-                    val face = if (child is StackFace) child.current else child as? TileFace
-                    if (face?.key == "people") face.invalidate()
-                }
-            }
-            if (cutout != null) inlineFolder?.invalidateCells()
+            if (home.wallVisible) invalidateWallpaper()
         }
         scroll.addView(grid, if (horizontal) LayoutParams(AUTO, FILL) else LayoutParams(FILL, AUTO))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -232,6 +236,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     }
 
     fun load(items: List<Tile>) {
+        dismissLayoutUndo()
         closeFolder(false)
         stopDrag(false)
         if (editing) finishEdit(animate = false)
@@ -249,6 +254,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         // when applications are scanned or a shortcut is rebound.
         val clean = rules.unique(tiles, grid = placement)
         if (tiles != clean) {
+            dismissLayoutUndo()
             tiles = clean
             onSave(tiles)
         }
@@ -257,7 +263,11 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     fun tileViews(): List<View> = tiles.mapNotNull { holders[it.id] }
 
+    // Never detach or resize the real AppWidgetHostView to show a draft.
+    internal fun widgetPreview(id: String): View? = holders[id]?.getChildAt(0)
+
     internal fun openFolder(group: Tile) {
+        dismissLayoutUndo()
         if (editing || !group.folder || group !in tiles) return
         closeFolder(false)
         if (!home.inlineFolders) {
@@ -387,16 +397,14 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     // Folder members share the viewport's wallpaper coordinates with the outer grid.
     internal fun paintCutout(canvas: Canvas, member: View, panel: FolderPanel? = null) {
         val image = cutout ?: return
-        if (image.isRecycled) return
-        val scale = max(width.toFloat() / image.width, height.toFloat() / image.height)
-        val w = image.width * scale
-        val h = image.height * scale
-        val x = (width - w) * .5f + scroll.scrollX - (panel?.left ?: 0) - member.left
-        val y = (height - h) * .5f + scroll.scrollY - (panel?.top ?: 0) - member.top
+        if (image.isRecycled || width <= 0 || height <= 0) return
+        val box = home.wallPosition.frame(image.width, image.height, width, height)
+        val x = box.left + scroll.scrollX - (panel?.left ?: 0) - member.left
+        val y = box.top + scroll.scrollY - (panel?.top ?: 0) - member.top
         canvas.save()
         canvas.clipRect(0, 0, member.width, member.height)
         canvas.drawColor(Color.BLACK)
-        memberBounds.set(x, y, x + w, y + h)
+        memberBounds.set(x, y, x + box.width, y + box.height)
         canvas.drawBitmap(image, null, memberBounds, memberPaint)
         canvas.restore()
     }
@@ -438,6 +446,64 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         if (!tile.id.startsWith("widget:") || tile !in tiles) return
         commit(placement.place(tiles, tile.copy(size = size)))
         revealSelection(tile.id)
+    }
+
+    /** Refuse a stale draft, including aliases that changed during an app scan. */
+    internal fun applyLayout(original: List<Tile>, plan: LayoutPlan): Boolean {
+        if (tiles != original || drag != null || sizing != null || tiles == plan.tiles) return false
+        // Keep the selection on Back. On Apply, flush any deferred catalog
+        // refresh while the preview still covers the screen, then revalidate.
+        if (editing) finishEdit(animate = false)
+        if (tiles != original || !plan.preserves(original) || rules.unique(plan.tiles, grid = placement) != plan.tiles) return false
+        val oldOffset = restingOffset
+        commit(plan.tiles)
+        top()
+        showLayoutUndo(oldOffset)
+        return true
+    }
+
+    private var layoutUndo: View? = null
+    private val expireUndo = Runnable { dismissLayoutUndo() }
+    private fun dismissLayoutUndo() {
+        val bar = layoutUndo ?: return
+        removeCallbacks(expireUndo)
+        layoutUndo = null
+        removeView(bar)
+    }
+
+    /** Shares the edit toolbar's undo stack. A later edit invalidates this
+     * shortcut, while expiry leaves the full history available. */
+    private fun showLayoutUndo(oldOffset: Int) {
+        val applied = tiles
+        val bar = home.row().apply {
+            setBackgroundColor(palette.panel)
+            elevation = dp(6).toFloat()
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+            addView(home.label(tr("已应用布局"), 16).apply {
+                pad(16, 0)
+                press { dismissLayoutUndo() }
+            }, AUTO, FILL)
+            addView(home.label(tr("撤销"), 16, home.accentText).apply {
+                gravity = Gravity.CENTER
+                minimumWidth = dp(76)
+                pad(14, 0)
+                setBackgroundColor(accent)
+                press {
+                    if (layoutUndo === parent && tiles === applied && !editing) {
+                        history(previous, future)
+                        grid.post { scrollToOffset(oldOffset) }
+                    }
+                }
+            }, AUTO, FILL)
+        }
+        layoutUndo = bar
+        addView(bar, LayoutParams(AUTO, dp(48), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(12)
+        })
+        val timeout = if (android.os.Build.VERSION.SDK_INT >= 29)
+            context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(6000,
+                AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS) else null
+        postDelayed(expireUndo, timeout?.toLong() ?: 6000L)
     }
 
     /** All additions form a single undo step. Already occupied coordinates are preserved. */
@@ -484,6 +550,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     private var exit: EditExit? = null
 
     fun edit(id: String? = null) {
+        dismissLayoutUndo()
         closeFolder(false)
         if (exit != null) finishEdit(animate = false)
         val entering = !editing
@@ -567,16 +634,17 @@ class Board(context: HomeActivity) : FrameLayout(context) {
         val before = tiles
         to.addLast(before)
         val next = from.removeLast()
-        selected = (next.firstOrNull { !holders.containsKey(it.id) }
+        selected = if (!editing) null else (next.firstOrNull { !holders.containsKey(it.id) }
             ?: next.firstOrNull { it.id == selected }
             ?: next.firstOrNull { !before.contains(it) })?.id
         commit(next, remember = false)
-        revealSelection()
+        if (editing) revealSelection()
     }
 
     private fun commit(snapshot: List<Tile>, remember: Boolean = true) {
         val next = rules.unique(snapshot, grid = placement)
         if (tiles == next) return
+        dismissLayoutUndo()
         if (remember) {
             previous.addLast(tiles)
             if (previous.size > 60) previous.removeFirst()
@@ -677,7 +745,8 @@ class Board(context: HomeActivity) : FrameLayout(context) {
 
     private fun updateControls() {
         tools.visibility = if (editing && drag == null && sizing?.moved != true) VISIBLE else GONE
-        for ((button, enabled) in listOf(undo to previous.isNotEmpty(), redo to future.isNotEmpty(), tidy to tiles.isNotEmpty())) {
+        for ((button, enabled) in listOf(undo to previous.isNotEmpty(), redo to future.isNotEmpty(),
+            tidy to tiles.isNotEmpty(), autoLayout to tiles.isNotEmpty())) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else .36f
         }
@@ -1235,6 +1304,7 @@ class Board(context: HomeActivity) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        dismissLayoutUndo()
         folderMotion?.end()
         editTransition?.end()
         stopDrag(false)
@@ -1717,6 +1787,24 @@ class Board(context: HomeActivity) : FrameLayout(context) {
                 "tidy" -> repeat(4) {
                     c.drawRect(3f, 3f, 10f, 10f, ink)
                     c.rotate(90f, 12f, 12f)
+                }
+                "layout" -> {
+                    c.drawRect(2f, 3f, 12f, 10f, ink)
+                    c.drawRect(2f, 14f, 8f, 21f, ink)
+                    c.drawRect(12f, 14f, 22f, 21f, ink)
+                    path.reset()
+                    path.moveTo(18.5f, 1.5f)
+                    path.lineTo(20f, 5f)
+                    path.lineTo(23f, 6.5f)
+                    path.lineTo(20f, 8f)
+                    path.lineTo(18.5f, 11.5f)
+                    path.lineTo(17f, 8f)
+                    path.lineTo(14f, 6.5f)
+                    path.lineTo(17f, 5f)
+                    path.close()
+                    ink.style = Paint.Style.FILL
+                    c.drawPath(path, ink)
+                    ink.style = Paint.Style.STROKE
                 }
                 "done" -> {
                     c.drawLine(3f, 12f, 9f, 18f, ink)
