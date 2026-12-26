@@ -1,8 +1,13 @@
-# Metro Launcher 0.3.73
+# Metro Launcher 0.3.75
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.73 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.73/Metro-Launcher-0.3.73.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.73/Metro-Launcher-0.3.73.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.73) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.75 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.75/Metro-Launcher-0.3.75.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.75/Metro-Launcher-0.3.75.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.75) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.75 · 多选时保留「最近添加」
+
+- **[应用列表](docs/guide.md#应用列表)**　长按「最近添加」里的应用，点「选择」后，分组、顺序和展开状态都会保留。可以接着勾选旁边的应用。
+- **跨分组选择**　同一应用在「最近添加」和「所有应用」中同步勾选，只计一次。多选时输入关键词可以继续查找，清空后回到原分组，已选应用仍会保留。
 
 ## 0.3.73 · 自动布局与壁纸取景
 
@@ -119,7 +124,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.73.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.75.apk.sha256`。
 
 ## 维护语言包
 

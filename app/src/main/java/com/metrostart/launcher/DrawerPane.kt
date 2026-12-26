@@ -165,7 +165,11 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             }
             addTextChangedListener(object:TextWatcher{
                 override fun afterTextChanged(s:Editable?){
-                    clearContacts();refresh();list.setSelection(0);queueContacts()
+                    clearContacts();refresh()
+                    val origin=beforeSearch.takeIf{multi&&!searching&&s.isNullOrBlank()}
+                    if(origin!=null)list.setSelectionFromTop(origin.first,origin.offset)
+                    else list.setSelection(0)
+                    queueContacts()
                 }
                 override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
                 override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -502,7 +506,10 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             expanded&&!multi->tr("输入关键词开始搜索")
             else->tr("暂无可显示的应用")
         }
-        if(expanded) {
+        // Selecting exposes the search field, but keeps the original sections
+        // until a query is entered. A search opened explicitly stays a search.
+        if(searching||query.isNotEmpty()) {
+            categoryStrip.visibility=GONE
             val matching=when{
                 query.isNotEmpty()->names.filter{app->app.title.contains(query,true)||app.sort.contains(query,true)||
                     app.pkg.contains(query,true)||app.secondary&&tr("分身").contains(query,true)}
@@ -543,7 +550,7 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                             }))
                         appendApps(if(more)items else items.take(3))
                     }
-                    DrawerSection.WORK->if(workApps.isNotEmpty()){
+                    DrawerSection.WORK->if(!multi&&workApps.isNotEmpty()){
                         rows.add(Row(section.title))
                         rows.addAll(workApps)
                     }
@@ -569,6 +576,8 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                     }
                 }
             }
+            // The settings shortcut can start multi-select with every section hidden.
+            if(multi&&rows.isEmpty())appendApps(names)
             categoryStrip.visibility=if(grouped==2&&DrawerSection.ALL in ordered)VISIBLE else GONE
             if(categoryStrip.visibility==VISIBLE)renderCategories()
         }
