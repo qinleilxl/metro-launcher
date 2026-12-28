@@ -24,9 +24,11 @@ internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landsca
         val usable = crossDp - 2 * MARGIN_DP + GAP_DP
         (usable.toFloat() / (CELL_DP + GAP_DP)).roundToInt().coerceIn(TileGrid.COLUMNS, Long.SIZE_BITS)
     } else TileGrid.COLUMNS
-    val layoutKey = if (horizontal) "layoutLandscape" else "layout"
-    val otherKey = if (horizontal) "layout" else "layoutLandscape"
-    val offsetKey = if (horizontal) "boardOffsetLandscape" else "boardOffset"
+    val layout = when {
+        horizontal -> BoardLayout.LANDSCAPE
+        lanes > TileGrid.COLUMNS -> BoardLayout.WIDE
+        else -> BoardLayout.PHONE
+    }
 
     fun metrics(width: Int, height: Int, density: Float): GridMetrics {
         if (!tablet) return GridMetrics(width)
@@ -35,7 +37,24 @@ internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landsca
     }
 }
 
-/** Update shared pins and group contents, keeping the other orientation's
+/** A foldable's two portrait grids scroll in the same direction but need
+ * different placements. Keep the original keys for six columns and landscape. */
+internal enum class BoardLayout(val key: String, val offsetKey: String) {
+    PHONE("layout", "boardOffset"),
+    WIDE("layoutWide", "boardOffsetWide"),
+    LANDSCAPE("layoutLandscape", "boardOffsetLandscape");
+
+    /** On first use, pack the same pins in reading order on the new grid.
+     * An existing layout, including deliberate gaps, always wins. */
+    fun initial(saved: Map<BoardLayout, List<Tile>>): List<Tile>? = saved[this]
+        ?: entries.firstNotNullOfOrNull { saved[it] }?.withPlacements(emptyList())
+}
+
+/** Older versions wrote either portrait grid to "layout". A tile spanning
+ * the sixth column boundary is enough to identify an existing wide layout. */
+internal fun List<Tile>.usesWideColumns() = any { it.x >= 0 && it.x + it.cols > TileGrid.COLUMNS }
+
+/** Update shared pins and group contents, keeping the other layout's
  * sizes, visual order and gaps. New pins have no coordinates on that board. */
 internal fun List<Tile>.withPlacements(saved: List<Tile>): List<Tile> {
     val current = associateByTo(linkedMapOf()) { it.id }

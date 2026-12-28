@@ -2,7 +2,46 @@ package com.metrostart.launcher
 
 import kotlin.math.roundToInt
 
+private fun foldPortrait() {
+    val phone = BoardFormat(393, 393, 751, false)
+    // 966 x 1280 at 220 dpi. The inner screen has ten columns, but a saved
+    // phone layout used to occupy only the first 549 px of the 922 px grid.
+    val opened = BoardFormat(393, 703, 847, false)
+    val metrics = opened.metrics(966, 1280, 1.375f)
+    check(phone.layout == BoardLayout.PHONE && phone.layout.key == "layout" && phone.layout.offsetKey == "boardOffset")
+    check(opened.layout == BoardLayout.WIDE && opened.lanes == 10)
+    check(BoardLayout.entries.map { it.key }.distinct().size == 3)
+    check(BoardLayout.entries.map { it.offsetKey }.distinct().size == 3)
+    val grid = BoardGrid(opened.lanes)
+    val cover = TileGrid.normalize(List(15) { Tile("app$it") } + Tile("widget:7", "4x3", 2, 12))
+    check(!cover.usesWideColumns() && !listOf(Tile("unplaced", "6x2")).usesWideColumns())
+    check(listOf(Tile("span", "m", 5, 0)).usesWideColumns())
+    fun rightEdge(tiles: List<Tile>) = metrics.margin + metrics.extent(0, tiles.maxOf { it.x + it.cols })
+    check(rightEdge(grid.normalize(cover)) == 571)
+
+    val saved = mutableMapOf(phone.layout to cover)
+    val wide = grid.normalize(opened.layout.initial(saved)!!)
+    check(rightEdge(wide) == 966 - metrics.margin)
+    check(wide.associate { it.id to it.size } == cover.associate { it.id to it.size })
+    check(wide.usesWideColumns())
+    check(phone.layout.initial(saved) == cover)
+
+    // Move every pin back to the left by hand on the wide grid. Once saved,
+    // even such an arrangement must survive folding, rotation and reopening.
+    val custom = cover.map { if (it.id == "widget:7") it.copy(x = 0, y = 15, size = "6x3") else it }
+    saved[opened.layout] = custom
+    saved[BoardLayout.LANDSCAPE] = BoardGrid(9, true).normalize(BoardLayout.LANDSCAPE.initial(saved)!!)
+    check(opened.layout.initial(saved) == custom && phone.layout.initial(saved) == cover)
+    val changed = custom.drop(1) + Tile("new", "s", 8, 0)
+    val synced = changed.withPlacements(cover)
+    check(synced == cover.drop(1) + Tile("new", "s"))
+    check(TileGrid.normalize(synced).single { it.id == "new" }.x < TileGrid.COLUMNS)
+    check(BoardLayout.WIDE.initial(emptyMap()) == null)
+    check(BoardLayout.WIDE.initial(mapOf(BoardLayout.PHONE to emptyList())) == emptyList<Tile>())
+}
+
 fun main() {
+    foldPortrait()
     val phone = BoardFormat(393, 393, 751, false)
     check(!phone.tablet && !phone.horizontal && phone.lanes == 6)
     check(phone.metrics(1080, 2088, 2.75f).step == GridMetrics(1080).step)
@@ -28,9 +67,8 @@ fun main() {
         val portrait = BoardFormat(short, short, short * 2 - 84, false)
         val landscape = BoardFormat(short, short * 2, short - 84, true)
         check(portrait.lanes > 6 && !portrait.horizontal && landscape.horizontal)
-        check(portrait.layoutKey == "layout" && portrait.offsetKey == "boardOffset")
-        check(landscape.otherKey == portrait.layoutKey && portrait.otherKey == landscape.layoutKey)
-        check(landscape.layoutKey != portrait.layoutKey && landscape.offsetKey != portrait.offsetKey)
+        check(portrait.layout == BoardLayout.WIDE && landscape.layout == BoardLayout.LANDSCAPE)
+        check(landscape.layout.key == "layoutLandscape" && landscape.layout.offsetKey == "boardOffsetLandscape")
         for (format in listOf(portrait, landscape)) {
             for (density in listOf(1f, 1.5f, 2.625f, 3f)) {
                 val w = ((if (format.horizontal) short * 2 else short) * density).roundToInt()
@@ -62,5 +100,5 @@ fun main() {
     val pinned = (restored.drop(1) + Tile("new", "s", 9, 1)).withPlacements(edited)
     check(pinned.none { it.id == "clock" } && pinned.last() == Tile("new", "s"))
     check(pinned.single { it.id == widget.id } == edited.single { it.id == widget.id })
-    println("PASS: phone compatibility, tablet sizing, shared pins, independent positions and sizes.")
+    println("PASS: phone, wide portrait and landscape sizing, shared pins and independent placements.")
 }

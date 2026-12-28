@@ -1,8 +1,13 @@
-# Metro Launcher 0.3.75
+# Metro Launcher 0.3.77
 
 受 Windows Phone 8.1 和 Windows 10 Mobile 启发的 Android 桌面。把常用应用、通知和小组件排在一张可滚动的磁贴网格上。支持 Android 8.0 及以上，无需 Root 或刷机。
 
-[**下载 0.3.75 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.75/Metro-Launcher-0.3.75.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.75/Metro-Launcher-0.3.75.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.75) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+[**下载 0.3.77 APK**](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.77/Metro-Launcher-0.3.77.apk) · [SHA-256](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.77/Metro-Launcher-0.3.77.apk.sha256) · [本次更新](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.77) · [全部版本](https://github.com/qinleilxl/metro-launcher/releases) · [厂商设置与使用指南](docs/guide.md)
+
+## 0.3.77 · 修复折叠屏展开后右侧留白
+
+- **[折叠屏布局](docs/guide.md#平板布局)**　竖着展开手机，磁贴会自动排到内屏新增的列。合上手机，外屏仍保留原来的六列排布。
+- **保留自定义布局**　外屏竖屏、内屏竖屏和横屏分别保存位置、尺寸和滚动进度。升级前已用到第七列或更右侧的竖屏布局会保留在宽屏上。
 
 ## 0.3.75 · 多选时保留「最近添加」
 
@@ -124,7 +129,7 @@ export KOTLIN_HOME="/Applications/Android Studio.app/Contents/plugins/Kotlin/kot
 
 维护者构建覆盖安装测试包时，使用 `./build.sh --test 0.3.54 59`，后两个参数分别是测试版本号和 Android versionCode。每次发包请递增版本号和 versionCode。脚本从 `SIGN_DIR` 指定的目录（默认 `../signing`）读取现有签名，打包前后校验正式版证书指纹。密钥缺失或证书不符时会停止。输出为 `build/Metro-Launcher-0.3.54-test.apk` 和相同内容的 `build/Metro-Launcher.apk`，不修改源码中的正式版本号。后续正式版如需覆盖测试版，versionCode 也要高于测试版。
 
-校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.75.apk.sha256`。
+校验下载的发布版时，把 APK 和同名的 `.sha256` 文件放在一起，在该目录运行 `shasum -a 256 -c Metro-Launcher-0.3.77.apk.sha256`。
 
 ## 维护语言包
 

@@ -249,7 +249,8 @@ internal fun HomeActivity.instructions() {
     }
 
 internal fun HomeActivity.resetPrompt() {
-        val scope=if(boardFormat.tablet || prefs.contains("layoutLandscape"))tr("横屏和竖屏都会恢复初始布局。") else ""
+        val scope=if(boardFormat.tablet || prefs.contains(BoardLayout.WIDE.key) ||
+            prefs.contains(BoardLayout.LANDSCAPE.key))tr("横屏和竖屏都会恢复初始布局。") else ""
         AlertDialog.Builder(this).setTitle(tr("恢复初始布局？")).setMessage(tr("{0}将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。", scope))
             .setPositiveButton(tr("恢复")){_,_->reset()}.setNegativeButton(tr("取消"),null).show()
     }

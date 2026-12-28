@@ -423,12 +423,7 @@ class HomeActivity:Activity(){
         board.accent=accent
         if(position!=null)stackCubes.putAll(position.cubes)
         artwork.prune()
-        val stored=load(boardFormat.layoutKey)
-        val initial=stored ?: load(boardFormat.otherKey)?.withPlacements(emptyList()) ?: initialTiles()
-        board.load(initial)
-        // A narrower window may temporarily displace a tile. Keep its saved
-        // coordinates until an edit, but commit the first placement of new pins.
-        if(boardFormat.tablet && (stored==null || stored.any { it.x<0 || it.y<0 }))save(board.tiles)
+        loadBoard()
         widgets.cleanup(board.tiles)
         contentLayer.addView(pages,FILL,FILL)
         root.addView(contentLayer,FILL,FILL)
@@ -444,7 +439,7 @@ class HomeActivity:Activity(){
         val session=position?.board
         if(session!=null && session.horizontal==boardFormat.horizontal && session.lanes==boardFormat.lanes)
             board.restore(session)
-        else board.restoreOffset(prefs.getInt(boardFormat.offsetKey,0))
+        else board.restoreOffset(prefs.getInt(boardFormat.layout.offsetKey,0))
         if(position!=null){
             position.drawer?.let{pages.go(true,false);pages.apps.restore(it)}
             position.settingsY?.let {
@@ -459,6 +454,31 @@ class HomeActivity:Activity(){
         runCatching{getSystemService(LauncherApps::class.java)?.registerCallback(changes,ui)}
         scan.run()
     }
+    private fun loadBoard(){
+        val saved=mutableMapOf<BoardLayout,List<Tile>>()
+        for(layout in BoardLayout.entries)load(layout.key)?.let{saved[layout]=it}
+
+        // Migrate before any edit, even when the first launch after upgrade
+        // is on the cover. Keep the six-column view the old version showed.
+        val phone=BoardLayout.PHONE
+        val wide=BoardLayout.WIDE
+        val legacy=saved[phone]
+        if(wide !in saved && legacy!=null && legacy.usesWideColumns()){
+            val cover=TileGrid.normalize(legacy)
+            saved[wide]=legacy
+            saved[phone]=cover
+            prefs.edit().putString(wide.key,encodeLayout(legacy)).putString(phone.key,encodeLayout(cover))
+                .putInt(wide.offsetKey,prefs.getInt(phone.offsetKey,0)).remove(phone.offsetKey).apply()
+        }
+
+        val layout=boardFormat.layout
+        val stored=saved[layout]
+        board.load(layout.initial(saved) ?: initialTiles())
+        // Commit the first placement of new pins, but don't overwrite a
+        // custom layout just because a temporary resize displaced a tile.
+        if((stored==null && (boardFormat.tablet || saved.isNotEmpty())) ||
+            stored?.any { it.x<0 || it.y<0 }==true)save(board.tiles)
+    }
     private fun encodeLayout(items:List<Tile>):String{
         val arr=JSONArray()
         items.forEach{
@@ -469,12 +489,13 @@ class HomeActivity:Activity(){
         return arr.toString()
     }
     private fun save(items:List<Tile>){
-        val edit=prefs.edit().putString(boardFormat.layoutKey,encodeLayout(items))
-        // Shared widget IDs, pins and folders must be updated atomically on both boards.
-        val other=load(boardFormat.otherKey)
-        if(other!=null || boardFormat.tablet){
-            val synced=items.withPlacements(other.orEmpty())
-            if(synced!=other)edit.putString(boardFormat.otherKey,encodeLayout(synced))
+        val edit=prefs.edit().putString(boardFormat.layout.key,encodeLayout(items))
+        // Sync pins, widget IDs and group contents atomically across existing layouts.
+        for(layout in BoardLayout.entries){
+            if(layout==boardFormat.layout)continue
+            val other=load(layout.key) ?: continue
+            val synced=items.withPlacements(other)
+            if(synced!=other)edit.putString(layout.key,encodeLayout(synced))
         }
         edit.apply()
         stackCubes.keys.retainAll(items.filter{it.stack}.map{it.id}.toSet())
@@ -493,7 +514,9 @@ class HomeActivity:Activity(){
         }
     }.getOrNull()
     internal fun reset(){
-        prefs.edit().remove(boardFormat.otherKey).remove("boardOffset").remove("boardOffsetLandscape").apply()
+        val edit=prefs.edit()
+        for(layout in BoardLayout.entries)edit.remove(layout.key).remove(layout.offsetKey)
+        edit.apply()
         val list=initialTiles()
         board.load(list);save(board.tiles);widgets.cleanup(board.tiles)
         home();board.top()
@@ -732,8 +755,9 @@ class HomeActivity:Activity(){
         pages.appMenu?.close(false)
         ui.removeCallbacks(refreshHome)
         // HOME activities can be recreated without saved instance state after process death.
-        if(board.isLaidOut && !board.editing && board.restingOffset != prefs.getInt(boardFormat.offsetKey,0))
-            prefs.edit().putInt(boardFormat.offsetKey,board.restingOffset).apply()
+        val offsetKey=boardFormat.layout.offsetKey
+        if(board.isLaidOut && !board.editing && board.restingOffset != prefs.getInt(offsetKey,0))
+            prefs.edit().putInt(offsetKey,board.restingOffset).apply()
         if(tileMotion.dispatched)wasAway=true
         tileMotion.paused()
         active=false;weather.pause();syncPreviewTargets();deviceData.pause();album.pause();ui.removeCallbacks(timer);super.onPause()
