@@ -1,0 +1,51 @@
+diff -r -U0 orig/AdbConnection.java patched/AdbConnection.java
+--- orig/AdbConnection.java
++++ patched/AdbConnection.java
+@@ -0,0 +1 @@
++// Modified for Metro Launcher. See libs/libadb-metro.patch.
+@@ -215,0 +217,3 @@
++                    if (!mUpgradedToTls && msg.command != AdbProtocol.A_STLS) {
++                        throw new IOException("Wireless debugging requires TLS");
++                    }
+@@ -323 +326,0 @@
+-                    e.printStackTrace();
+diff -r -U0 orig/PairingConnectionCtx.java patched/PairingConnectionCtx.java
+--- orig/PairingConnectionCtx.java
++++ patched/PairingConnectionCtx.java
+@@ -0,0 +1 @@
++// Modified for Metro Launcher. See libs/libadb-metro.patch.
+@@ -134,0 +136,2 @@
++    private final Socket socket = new Socket();
++
+@@ -140 +143,2 @@
+-        Socket socket = new Socket(mHost, mPort);
++        socket.connect(new java.net.InetSocketAddress(mHost, mPort), 2500);
++        socket.setSoTimeout(6000);
+@@ -265 +268,0 @@
+-        Log.d(TAG, theirPeerInfo.toString());
+@@ -271,0 +275 @@
++        try { socket.close(); } catch (IOException ignored) {}
+diff -r -U0 orig/SslUtils.java patched/SslUtils.java
+--- orig/SslUtils.java
++++ patched/SslUtils.java
+@@ -0,0 +1 @@
++// Modified for Metro Launcher. See libs/libadb-metro.patch.
+@@ -23 +23,0 @@
+-    private static SSLContext sslContext;
+@@ -28,3 +27,0 @@
+-        if (sslContext != null) {
+-            return sslContext;
+-        }
+@@ -33 +30 @@
+-        sslContext = SSLContext.getInstance("TLSv1.3");
++        SSLContext sslContext = SSLContext.getInstance("TLSv1.3");
+diff -r -U0 orig/TcpChannel.java patched/TcpChannel.java
+--- orig/TcpChannel.java
++++ patched/TcpChannel.java
+@@ -0,0 +1 @@
++// Modified for Metro Launcher. See libs/libadb-metro.patch.
+@@ -45 +46,3 @@
+-            this.mSocket = new Socket(host, port);
++            this.mSocket = new Socket();
++            mSocket.connect(new java.net.InetSocketAddress(host, port), 2500);
++            mSocket.setSoTimeout(8000);

@@ -2,22 +2,45 @@ package com.metrostart.launcher
 
 import kotlin.math.roundToInt
 
+// Measured inside the detail margins. Controls need more room than tile names.
+internal object SettingsColumns {
+    const val GAP_DP = 36
+    fun fits(widthDp: Int, fontScale: Float, tiles: Boolean): Boolean {
+        val minimum = if (tiles) 264 else 320
+        return widthDp >= GAP_DP + 2 * minimum * fontScale.coerceAtLeast(1f)
+    }
+}
+
 /** Pick lanes once per window configuration. Insets or a keyboard may change
  * the measured cell size, but must not reshuffle the saved coordinates. */
-internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landscape: Boolean) {
-    private companion object {
-        const val TABLET_DP = 600
-        const val MARGIN_DP = 16
-        const val GAP_DP = 8
-        const val CELL_DP = 58
+internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landscape: Boolean,
+                           private val compactWide: Boolean = false) {
+    companion object {
+        private const val TABLET_DP = 600
+        private const val MARGIN_DP = 16
+        private const val GAP_DP = 8
+        private const val CELL_DP = 58
+
+        // A fold can change the display, density and configuration in different frames.
+        // Use a single current window for the breakpoint and axis. A taskbar can make a
+        // portrait inner screen's content wider than tall, or leave <600dp usable.
+        fun window(width: Int, height: Int, density: Float, insetX: Int, insetY: Int,
+                   compactWide: Boolean = false): BoardFormat? {
+            if (width <= insetX || height <= insetY || density <= 0f) return null
+            return BoardFormat((minOf(width, height) / density).toInt(),
+                ((width - insetX) / density).toInt(), ((height - insetY) / density).toInt(),
+                width > height, compactWide)
+        }
     }
     // The smallest-width qualifier can lag the new window on unfold.
     val tablet = smallestDp >= TABLET_DP || minOf(widthDp, heightDp) >= TABLET_DP
     // A portrait request from the cover screen can letterbox the activity on
     // unfold. Use the full display only to release the lock, never to size tiles.
     fun allowRotation(displayShortDp: Int, multiWindow: Boolean) =
-        tablet || multiWindow || displayShortDp >= TABLET_DP
-    val horizontal = tablet && landscape
+        tablet || compactWide || multiWindow || displayShortDp >= TABLET_DP
+    val horizontal = (tablet || compactWide) && landscape
+    // Leave room for both columns even on nearly square tablet windows.
+    fun settingsMenuDp(widthDp: Int) = if (tablet && horizontal) (widthDp * .3f).roundToInt().coerceIn(236, 344) else 0
     val footerDp = if (horizontal) 60 else 0
     private val crossDp = if (horizontal) heightDp - footerDp else widthDp
     val lanes = if (tablet) {
@@ -30,9 +53,12 @@ internal class BoardFormat(smallestDp: Int, widthDp: Int, heightDp: Int, landsca
         else -> BoardLayout.PHONE
     }
 
-    fun metrics(width: Int, height: Int, density: Float): GridMetrics {
-        if (!tablet) return GridMetrics(width)
-        val cross = if (horizontal) height - (footerDp * density).roundToInt() else width
+    fun metrics(width: Int, height: Int, density: Float, reserveFooter: Boolean = true): GridMetrics {
+        if (!tablet && !horizontal) return GridMetrics(width)
+        // Keep the lane count and pinned coordinates stable in both modes.
+        val inset = if (reserveFooter) (footerDp * density).roundToInt() else 0
+        val cross = if (horizontal) height - inset else width
+        if (!tablet) return GridMetrics(cross, lanes, (6 * density).roundToInt(), (4 * density).roundToInt())
         return GridMetrics(cross, lanes, (MARGIN_DP * density).roundToInt(), (GAP_DP * density).roundToInt())
     }
 }

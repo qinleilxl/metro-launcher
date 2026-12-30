@@ -1,11 +1,8 @@
 package com.metrostart.launcher
 
 import android.accessibilityservice.AccessibilityService
-import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Canvas
@@ -14,7 +11,6 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -48,8 +44,6 @@ class MetroGestures : AccessibilityService() {
     }
 
     private val wm by lazy { getSystemService(WindowManager::class.java) }
-    private val keys by lazy { getSystemService(KeyguardManager::class.java) }
-    private val power by lazy { getSystemService(PowerManager::class.java) }
     private val edges = mutableListOf<Strip>()
     private val handler = Handler(Looper.getMainLooper())
     private val retryToken = Any()
@@ -61,16 +55,13 @@ class MetroGestures : AccessibilityService() {
             handler.postDelayed(reposition, 260)
         }
     }
-    private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (instance !== this@MetroGestures) return
-            when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    handler.removeCallbacks(reposition)
-                    removeEdges()
-                }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> ensureRunning()
-            }
+    private val screen = WindowScreen(this) { available ->
+        if (!available) {
+            handler.removeCallbacks(reposition)
+            removeEdges()
+        } else {
+            // watch/refresh may be called by install itself. Never nest installs.
+            handler.post { if (instance === this) ensureRunning() }
         }
     }
 
@@ -78,13 +69,7 @@ class MetroGestures : AccessibilityService() {
         super.onServiceConnected()
         if (instance !== this) {
             instance = this
-            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }
-            // Only protected system broadcasts. USER_PRESENT can come from SystemUI's
-            // own UID, which RECEIVER_NOT_EXPORTED excludes on Android 13+.
-            registerReceiver(screen, filter)
+            screen.watch()
             runCatching { contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor(NAVIGATION_MODE), false, navMode) }
             if (compatibleOS) runCatching { contentResolver.registerContentObserver(
@@ -102,11 +87,11 @@ class MetroGestures : AccessibilityService() {
 
     private fun disconnect() {
         removeEdges()
-        if (instance !== this) return
-        instance = null
-        runCatching { unregisterReceiver(screen) }
+        screen.close()
         runCatching { contentResolver.unregisterContentObserver(navMode) }
         handler.removeCallbacks(reposition)
+        if (instance !== this) return
+        instance = null
         if (!NavigationBar(this).restore()) toast(tr("请在系统导航设置中恢复三键"))
         onStatusChanged?.invoke()
     }
@@ -139,12 +124,7 @@ class MetroGestures : AccessibilityService() {
     private fun install(attempt: Int = 0) {
         if (instance !== this) return
         removeEdges()
-        if (!useGestures || !power.isInteractive) return
-        if (keys.isKeyguardLocked) {
-            // Keyguard state can lag the wake/unlock broadcast. Never attach on the lock screen.
-            retryInstall(attempt)
-            return
-        }
+        if (!useGestures || !screen.refresh()) return
         val bar = NavigationBar(this)
         if (bar.clearIfRestored()) toast(tr("已恢复三键导航"))
         try {
@@ -152,6 +132,8 @@ class MetroGestures : AccessibilityService() {
             val metrics = if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics else null
             val screenWidth = metrics?.bounds?.width() ?: resources.displayMetrics.widthPixels
             val screenHeight = metrics?.bounds?.height() ?: resources.displayMetrics.heightPixels
+            val gestures = bar.read()?.second == 2
+            val managed = compatibleOS && bar.pending()
             for (edge in SwipeEdge.entries) {
                 val bottom = edge == SwipeEdge.BOTTOM
                 val params = WindowManager.LayoutParams(
@@ -172,10 +154,13 @@ class MetroGestures : AccessibilityService() {
                         setFitInsetsTypes(WindowInsets.Type.displayCutout())
                         val bars = metrics.windowInsets
                             .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
-                        if (bar.read()?.second != 2) {
-                            if (bottom) y = if (bars.bottom == 0 && bars.left == 0 && bars.right == 0)
-                                dp(48) else bars.bottom
-                            else x = if (edge == SwipeEdge.LEFT) bars.left else bars.right
+                        if (bottom) {
+                            val mandatory = metrics.windowInsets.getInsetsIgnoringVisibility(
+                                WindowInsets.Type.mandatorySystemGestures()).bottom
+                            y = edgeBottomOffset(managed, gestures, bars.bottom,
+                                bars.left > 0 || bars.right > 0, mandatory, dp(48))
+                        } else if (!gestures) {
+                            x = if (edge == SwipeEdge.LEFT) bars.left else bars.right
                         }
                     }
                     title = "MetroEdge-${edge.name}"
@@ -195,7 +180,15 @@ class MetroGestures : AccessibilityService() {
     }
 
     private fun navigate(action: SwipeAction) {
-        if (!running || !useGestures || keys.isKeyguardLocked) return
+        if (!running || !useGestures || !screen.refresh()) return
+        // The compatibility strip has already distinguished an upward swipe
+        // from a hold. Sending GLOBAL_ACTION_HOME here can reopen ColorOS.
+        if (action == SwipeAction.HOME && LocalBridge.homeReturnActive &&
+            homeRoleHeld() == true && runCatching {
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClass(this, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            }.isSuccess) return
         val id = when (action) {
             SwipeAction.HOME -> GLOBAL_ACTION_HOME
             SwipeAction.BACK -> GLOBAL_ACTION_BACK
@@ -225,7 +218,7 @@ class MetroGestures : AccessibilityService() {
             }
         }
         private val rescue = Runnable {
-            if (stroke == null || keys.isKeyguardLocked) return@Runnable
+            if (stroke == null || !screen.refresh()) return@Runnable
             cancel()
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             if (!emergencyRestore()) runCatching { startActivity(navigationSettings()) }
@@ -259,7 +252,7 @@ class MetroGestures : AccessibilityService() {
             val time = event.eventTime
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 cancel()
-                if (keys.isKeyguardLocked || !useGestures) return false
+                if (!useGestures || !screen.refresh()) return false
                 startX = event.rawX
                 startY = event.rawY
                 pointer = event.getPointerId(0)

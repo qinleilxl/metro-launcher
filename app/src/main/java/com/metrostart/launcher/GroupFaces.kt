@@ -34,11 +34,12 @@ internal class FolderFace(private val home:HomeActivity,private val tile:Tile):V
         val n=if(tiny)minOf(4,icons.size)else icons.size
         val rows=(n+cols-1)/cols
         val span=minOf((width-10*u)/cols,(h-6*u)/rows,if(tiny)24*u else 49*u)
-        val size=(span*.78f).roundToInt().coerceAtLeast(1)
         for(i in 0 until n) {
+            val more = i==n-1 && tile.members.size>n
+            val size=(if (more) span*.78f else icons[i].scaledIconSide(span*.78f,span*.96f)).roundToInt().coerceAtLeast(1)
             val x=((width-span*cols)/2+span*(i%cols+.5f)-size/2f).roundToInt()
             val y=((h-span*rows)/2+span*(i/cols+.5f)-size/2f).roundToInt()
-            if(i==n-1 && tile.members.size>n) {
+            if(more) {
                 ink.textSize=size*.49f
                 c.drawText("+${tile.members.size-n+1}",x.toFloat(),y+size*.68f,ink)
             } else icons[i]?.apply{setBounds(x,y,x+size,y+size);draw(c)}
@@ -87,6 +88,12 @@ internal fun HomeActivity.removeStackApp(group:Tile,app:String) {
 }
 
 internal fun HomeActivity.configureTile(t:Tile) {
+    t.workspace?.let { preset ->
+        showGestureDialog(workspaceNameDialog(preset.apps.map(catalog::label), t.title) {
+            board.renameWorkspace(t, it)
+        })
+        return
+    }
     if (t.id.startsWith("widget:")) { widgets.settings(t); return }
     if (t.simple) { tileEditor(t); return }
     if(!t.folder&&!t.stack)return

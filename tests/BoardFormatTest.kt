@@ -40,8 +40,58 @@ private fun foldPortrait() {
     check(BoardLayout.WIDE.initial(mapOf(BoardLayout.PHONE to emptyList())) == emptyList<Tile>())
 }
 
+private fun foldWindowMetrics() {
+    // A 600dp inner screen with a taskbar. The 516dp app height alone would
+    // select a phone and leave both the horizontal swipe and footer unavailable.
+    val land = checkNotNull(BoardFormat.window(1800, 1200, 2f, 0, 168))
+    check(land.tablet && land.horizontal && land.footerDp == 60)
+    check(land.layout == BoardLayout.LANDSCAPE && land.lanes == BoardFormat(600, 900, 516, true).lanes)
+    val nearSquare = checkNotNull(BoardFormat.window(1200, 1260, 2f, 0, 168))
+    check(nearSquare.layout == BoardLayout.WIDE && !nearSquare.horizontal)
+    check(BoardFormat.window(1200, 1200, 2f, 0, 0)?.layout == BoardLayout.WIDE)
+    check(BoardFormat.window(0, 1800, 2f, 0, 0) == null)
+    check(BoardFormat.window(1200, 0, 2f, 0, 0) == null)
+    check(BoardFormat.window(1200, 1200, 0f, 0, 0) == null)
+    // A boxed window on the inside may release the phone's portrait lock,
+    // but must never write its provisional placement to the inner screen.
+    val boxed = checkNotNull(BoardFormat.window(962, 1226, 2f, 0, 0))
+    check(boxed.allowRotation(701, false) && boxed.layout == BoardLayout.PHONE)
+    for (density in listOf(1f, 1.375f, 2f, 2.625f, 3f, 3.5f)) {
+        val min = (600 * density).roundToInt()
+        val broad = (840 * density).roundToInt()
+        val inset = (74 * density).roundToInt()
+        for (short in listOf(min - 1, min, min + 1, min - 1)) {
+            val format = checkNotNull(BoardFormat.window(broad, short, density, 0, inset))
+            check(format.horizontal == (short >= min))
+            if (short < min) check(format.layout == BoardLayout.PHONE && format.lanes == 6)
+            else for (pinned in listOf(false, true)) {
+                val grid = format.metrics(broad, short - inset, density, pinned)
+                val footer = if (pinned) (60 * density).roundToInt() else 0
+                check(2 * grid.margin + grid.extent(0, format.lanes) + footer == short - inset)
+                check(grid.extent(0, 1) >= 48 * density)
+            }
+        }
+    }
+}
+
 fun main() {
+    // The settings column follows the usable width, independently of tile lanes.
+    check(BoardFormat(411, 915, 411, true).settingsMenuDp(915) == 0)
+    check(BoardFormat(500, 800, 500, true, compactWide = true).settingsMenuDp(800) == 0)
+    check(BoardFormat(711, 711, 1138, false).settingsMenuDp(711) == 0)
+    check(BoardFormat(711, 1138, 666, true).settingsMenuDp(1138) == 341)
+    check(BoardFormat(600, 602, 589, true).settingsMenuDp(602) == 236)
+    check(BoardFormat(1024, 1600, 952, true).settingsMenuDp(1600) == 344)
+    for (tiles in listOf(true, false)) {
+        val threshold = SettingsColumns.GAP_DP + 2 * if (tiles) 264 else 320
+        check(!SettingsColumns.fits(threshold - 1, 1f, tiles))
+        check(SettingsColumns.fits(threshold, 1f, tiles))
+        check(!SettingsColumns.fits(threshold, 1.3f, tiles))
+        check(SettingsColumns.fits(790, 1f, tiles))
+        check(!SettingsColumns.fits(306, .85f, tiles))
+    }
     foldPortrait()
+    foldWindowMetrics()
     val phone = BoardFormat(393, 393, 751, false)
     check(!phone.tablet && !phone.horizontal && phone.lanes == 6)
     check(phone.metrics(1080, 2088, 2.75f).step == GridMetrics(1080).step)
@@ -76,6 +126,9 @@ fun main() {
                 val metrics = format.metrics(w, h, density)
                 val span = metrics.extent(0, format.lanes) + 2 * metrics.margin
                 check(span == if (format.horizontal) h - (format.footerDp * density).roundToInt() else w)
+                val overlay = format.metrics(w, h, density, reserveFooter = false)
+                check(overlay.extent(0, format.lanes) + 2 * overlay.margin == if (format.horizontal) h else w)
+                if (format.horizontal) check(overlay.step > metrics.step) else check(overlay.step == metrics.step)
                 for (i in 0 until format.lanes) check(metrics.extent(i, 1) / density in 51f..65f)
                 val widget = metrics.widgetSize((155 * density).roundToInt(), (90 * density).roundToInt(), 0, 0, 0, 0)
                 check(widget == "3x2")

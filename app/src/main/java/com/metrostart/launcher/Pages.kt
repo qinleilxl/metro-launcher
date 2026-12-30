@@ -72,11 +72,19 @@ internal class Pages(private val home:HomeActivity):FrameLayout(home){
     override fun onSizeChanged(w:Int,h:Int,ow:Int,oh:Int){place(fraction)}
     fun go(right:Boolean,animated:Boolean=true){
         appMenu?.close(false)
-        if (right) board.closeFolder(false)
+        board.resetFooter()
+        if (right) {
+            board.dismissPreview()
+            board.closeFolder(false)
+        }
         val changed = drawer != right
         drawer=right;anim?.cancel()
         if(changed)home.syncPreviewTargets()
-        if(!right)apps.reset() else if(changed)apps.enter()
+        // HOME is delivered again on an ordinary return from a Start tile.
+        // Avoid resetting the hidden list and contacting the keyboard service.
+        if(changed) {
+            if(right)apps.enter() else apps.reset()
+        }
         val goal=if(right)1f else 0f
         if(fraction==goal||!animated||!ValueAnimator.areAnimatorsEnabled()){place(goal);return}
         anim=ValueAnimator.ofFloat(fraction,goal).apply{

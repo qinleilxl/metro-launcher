@@ -3,18 +3,30 @@ package com.metrostart.launcher
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.MotionEvent
 import android.view.View
 
 /** Shared corner controls. The hit target extends beyond the visible circle. */
-internal class TileHandle(private val home: HomeActivity, private val action: Action) : View(home) {
+internal class TileHandle(private val home: HomeActivity, private val action: Action,
+                          private val roundHit: Boolean = false) : View(home) {
     enum class Action { REMOVE, RESIZE, SETTINGS }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeWidth = 1.5f
     }
     private val gear = if (action == Action.SETTINGS) home.getDrawable(R.drawable.g_settings)?.mutate() else null
+    var tileCenter: RingPoint? = null
 
     init { isFocusable = true }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Test the circle only at DOWN. Once captured, a resize
+        // gesture can travel freely outside the original circle.
+        if (roundHit && event.actionMasked == MotionEvent.ACTION_DOWN &&
+            !RingPoint(left + width * .5f, top + height * .5f).acceptsHandle(
+                left + event.x, top + event.y, minOf(width, height) * .5f, tileCenter)) return false
+        return super.dispatchTouchEvent(event)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val diameter = home.dp(33)

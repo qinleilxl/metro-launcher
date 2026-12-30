@@ -10,6 +10,11 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
+    <style name="Metro.Split" parent="Metro">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
     <style name="MetroLight" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/blue</item>
         <item name="android:colorAccent">#006BA5</item>

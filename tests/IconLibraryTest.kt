@@ -1,6 +1,12 @@
 package com.metrostart.launcher
 
 fun main() {
+    check(IconLibrary.scaledSide(60f, 100, 90f) == 60f)
+    check(IconLibrary.scaledSide(60f, 125, 90f) == 75f)
+    check(IconLibrary.scaledSide(60f, 125, 90f, custom = true) == 60f)
+    check(IconLibrary.scaledSide(60f, 999, 90f) == 84f)
+    check(IconLibrary.scaledSide(60f, -1, 90f) == 42f)
+    check(IconLibrary.scaledSide(78f, 140, 96f) == 96f)
     check(IconLibrary.paired(IconLibrary.FOREGROUND, "adaptive", true))
     check(!IconLibrary.paired(IconLibrary.FOREGROUND, "accent", true))
     check(!IconLibrary.paired(IconLibrary.ORIGINAL, "adaptive", true))

@@ -54,10 +54,8 @@ private object PackTransfer {
 
 internal fun HomeActivity.importLanguagePack(uri: Uri) = PackTransfer.start(this, uri = uri)
 
-internal fun HomeActivity.languageSettings(restoreY: Int? = null) {
+internal fun HomeActivity.languageSettings(): MetroPanel {
     val panel = MetroPanel(this, tr("语言"))
-    panel.tag = "languages"
-    panel.scroll.tag = "settingsScroll"
 
     fun chooseLanguage(tag: String) {
         if (PackTransfer.busy || isDestroyed || isFinishing) return
@@ -86,7 +84,7 @@ internal fun HomeActivity.languageSettings(restoreY: Int? = null) {
             weight(column().apply {
                 pad(12, 8)
                 addView(label(title, 20, if (selected) accentInk else palette.foreground))
-                addView(label(detail, 14, palette.muted))
+                if (detail.isNotEmpty()) addView(label(detail, 14, palette.muted))
                 isSelected = selected
                 if (!PackTransfer.busy) press {
                     if (!installed) PackTransfer.start(this@languageSettings, tag)
@@ -118,10 +116,11 @@ internal fun HomeActivity.languageSettings(restoreY: Int? = null) {
     fun render() {
         panel.body.removeAllViews()
         val active = LanguagePacks.name(I18n.locale.toLanguageTag())
+        val builtIn = panel.heading(tr("内置"))
         option(LanguagePacks.SYSTEM, tr("跟随系统"), tr("当前使用 {0}", active), true)
-        option(LanguagePacks.BUILTIN, LanguagePacks.name(LanguagePacks.BUILTIN), tr("内置"), true)
-        option(LanguagePacks.ENGLISH, LanguagePacks.name(LanguagePacks.ENGLISH), tr("内置"), true)
-        panel.heading(tr("语言包"))
+        option(LanguagePacks.BUILTIN, LanguagePacks.name(LanguagePacks.BUILTIN), "", true)
+        option(LanguagePacks.ENGLISH, LanguagePacks.name(LanguagePacks.ENGLISH), "", true)
+        val packs = panel.heading(tr("语言包"))
         panel.body.addView(Switch(this).apply {
             text = tr("自动更新当前语言包")
             isChecked = LanguagePacks.automatic(this@languageSettings)
@@ -153,6 +152,7 @@ internal fun HomeActivity.languageSettings(restoreY: Int? = null) {
                     .onFailure { toast(tr("无法打开文件选择器")) }
             }
         }
+        panel.columnsFrom(builtIn, packs)
     }
     val listener: (String?) -> Unit = { tag -> if (tag != null) chooseLanguage(tag) else render() }
     panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -162,6 +162,5 @@ internal fun HomeActivity.languageSettings(restoreY: Int? = null) {
         }
     })
     panel.refresh = ::render
-    showPage(panel, animate = restoreY == null)
-    if (restoreY != null) panel.scroll.post { panel.scroll.scrollTo(0, restoreY) }
+    return panel
 }

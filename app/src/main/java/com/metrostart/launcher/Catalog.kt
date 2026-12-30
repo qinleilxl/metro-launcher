@@ -55,15 +55,19 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
     private val sortCache=HashMap<String,String>()
     private val users=a.getSystemService(UserManager::class.java)!!
     private val icons=android.util.LruCache<String,Drawable.ConstantState>(96)
+    private val iconLayouts=android.util.LruCache<String,IconLayout>(256)
     val iconPacks = IconPacks(a)
     @Volatile var apps:List<AppEntry> = emptyList()
         private set
+    var samsungWeatherWidgetsOnly=false
+        private set
+    data class Scan(val apps:List<AppEntry>,val samsungWeatherWidgetsOnly:Boolean)
     private var index=AppIndex(apps,AppEntry::id)
     private var aliases=mapOf<String,AppEntry>()
     private fun LauncherActivityInfo.isAppEntry(user:UserHandle) =
         this.user==user && componentName.packageName!=a.packageName && componentName.className!="android.app.AppDetailsActivity"
 
-    fun scan():List<AppEntry>{
+    fun scan():Scan{
         iconPacks.refresh()
         fun create(c:ComponentName,title:String,info:LauncherActivityInfo?=null,serial:Long?=null):AppEntry{
             val clean=title.trim().ifBlank{c.packageName}
@@ -83,15 +87,33 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
                 else create(c,runCatching{info.label.toString()}.getOrDefault(c.packageName),info,serial)
             }
         }.getOrDefault(emptyList())
-        val list=activities(self).ifEmpty{
+        fun launcherEntries(pkg:String?=null):List<AppEntry>{
+            // Use normal resolution so One UI's "Show Weather on Apps screen"
+            // switch is respected, including aliases enabled after installation.
+            val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
             @Suppress("DEPRECATION")
-            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).mapNotNull{
-              if(it.activityInfo.packageName==a.packageName)null else create(ComponentName(it.activityInfo.packageName,it.activityInfo.name),it.loadLabel(pm).toString())
+            return pm.queryIntentActivities(intent,0).mapNotNull{result->
+                val info=result.activityInfo?:return@mapNotNull null
+                if(info.packageName==a.packageName || (pkg!=null && info.packageName!=pkg) ||
+                    !info.exported || info.name=="android.app.AppDetailsActivity" ||
+                    info.permission?.let{a.checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}==true)
+                    return@mapNotNull null
+                val label=runCatching{result.loadLabel(pm).toString()}.getOrDefault(info.packageName)
+                create(ComponentName(info.packageName,info.name),label)
             }
         }
+        val list=activities(self).ifEmpty{launcherEntries()}.toMutableList()
         // A copy must have a real launcher entry in a visible profile. The serial
         // stays unique even when an Android user id is recycled after removal.
         val primary=list.mapTo(HashSet()){it.pkg}
+        var widgetsOnly=false
+        if(SamsungWeather.needsLookup(a.deviceFamily,primary)){
+            val weather=runCatching{launcherEntries(SamsungWeather.PACKAGE)}.getOrDefault(emptyList())
+            if(weather.isNotEmpty()){
+                list.addAll(weather)
+                primary.add(SamsungWeather.PACKAGE)
+            }else widgetsOnly=a.widgets.hasWidgets(SamsungWeather.PACKAGE)
+        }
         val copies=runCatching{launcher.profiles}.getOrDefault(emptyList()).filter{it!=self}.flatMap{user->
             runCatching {
                 val serial=users.getSerialNumberForUser(user)
@@ -103,10 +125,13 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
                 activities(user,serial).filter{it.pkg in primary}
             }.getOrDefault(emptyList())
         }
-        return (list+copies).distinctBy{it.id}.sortedWith(compareBy({it.section},{it.sort},{it.secondary},{it.id}))
+        val apps=(list+copies).distinctBy{it.id}.sortedWith(compareBy({it.section},{it.sort},{it.secondary},{it.id}))
+        return Scan(apps,widgetsOnly)
     }
-    fun apply(list:List<AppEntry>){
-        apps=list;index=AppIndex(list,AppEntry::id);icons.evictAll()
+    fun apply(scan:Scan){
+        val list=scan.apps
+        samsungWeatherWidgetsOnly=scan.samsungWeatherWidgetsOnly
+        apps=list;index=AppIndex(list,AppEntry::id);icons.evictAll();iconLayouts.evictAll()
         val personal=list.filterNot{it.secondary}
         val dial=runCatching{a.getSystemService(TelecomManager::class.java)?.defaultDialerPackage}.getOrNull()
         val sms=runCatching{Telephony.Sms.getDefaultSmsPackage(a)}.getOrNull()
@@ -128,6 +153,7 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
         )
         aliases=match.mapNotNull{(key,expr)->
           val preferred=when(key){"phone"->dial;"sms"->sms;"web"->www
+              "weather"->if(a.deviceFamily==DeviceFamily.SAMSUNG)SamsungWeather.PACKAGE else null
               "store"->if(personal.any{it.pkg=="com.android.vending"})"com.android.vending" else market
               else->null}
           val m=Regex(expr,RegexOption.IGNORE_CASE)
@@ -161,6 +187,11 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
     var automaticIcons:Boolean
         get()=prefs.getBoolean(IconLibrary.AUTO_PREF,true)
         set(value){ prefs.edit().putBoolean(IconLibrary.AUTO_PREF,value).apply() }
+    var appIconScale: Int
+        get() = prefs.getInt(IconLibrary.SCALE_PREF,100).coerceIn(IconLibrary.MIN_SCALE,IconLibrary.MAX_SCALE)
+        set(value) {
+            prefs.edit().putInt(IconLibrary.SCALE_PREF,value.coerceIn(IconLibrary.MIN_SCALE,IconLibrary.MAX_SCALE)).apply()
+        }
     fun iconChoice(entry:AppEntry):String? =
         IconLibrary.currentChoice(prefs.getString(IconLibrary.preference(entry.statusKey),null))
     fun chooseIcon(entry:AppEntry, choice:String?){
@@ -184,15 +215,38 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
     fun icon(entry:AppEntry,tile:Boolean=false):Drawable? = appIcon(entry,tile,iconChoice(entry))
     fun appIcon(entry:AppEntry,tile:Boolean,choice:String?):Drawable?{
         if(entry.icon!=0)return tileIcon(entry.id)
-        if(choice==IconLibrary.FOREGROUND)return foreground(entry)?:originalIcon(entry,tile)
+        if(choice==IconLibrary.FOREGROUND)return foreground(entry)?:sourceIcon(entry,tile)
         if(choice!=null && ArtworkKey.icon(choice))return a.artwork.icon(choice)?.let{BitmapDrawable(a.resources,it)}
-            ?:originalIcon(entry,tile)
+            ?:sourceIcon(entry,tile)
         val manual = PackIcon.read(choice)
         if (manual != null) iconPacks.drawable(manual)?.let { return it }
-        if ((choice == null || manual != null) && automaticIcons)
+        val automatic = automaticIcons
+        if ((choice == null || manual != null) && automatic)
             iconPacks.automatic(entry)?.let { return it }
-        val glyph=IconLibrary.resolve(entry.pkg,choice,automaticIcons)
-        return glyph?.let{a.getDrawable(glyphResource(it.key))} ?: originalIcon(entry,tile)
+        val glyph=IconLibrary.resolve(entry.pkg,choice,automatic)
+        if (glyph != null) return a.getDrawable(glyphResource(glyph.key))
+        return sourceIcon(entry,tile)
+    }
+
+    // Original artwork bypasses Metro and packs, but uses the same shape in every view.
+    fun sourceIcon(entry: AppEntry, tile: Boolean = false, percent: Int = appIconScale): AppSourceIcon? {
+        if (entry.secondary) return entry.activity?.let { profileIcon(it, percent) }
+        val source = originalIcon(entry,true) ?: (if (!tile) originalIcon(entry) else null) ?: return null
+        return AppSourceIcon.create(source, percent, iconLayouts, entry.id)
+    }
+
+    fun profileIcon(info: LauncherActivityInfo, percent: Int = appIconScale): AppSourceIcon? {
+        val dpi = android.util.DisplayMetrics.DENSITY_XXXHIGH
+        val key = "profile/${info.user}/${info.componentName.flattenToShortString()}"
+        return runCatching {
+            val source = icons[key]?.newDrawable(a.resources) ?: info.getIcon(dpi).also { icon ->
+                icon.constantState?.let { icons.put(key, it) }
+            }
+            val shaped = AppSourceIcon.create(source, percent, iconLayouts, key)
+            AppSourceIcon.badged(shaped, pm.getUserBadgedIcon(shaped, info.user))
+        }.getOrElse {
+            runCatching { AppSourceIcon.create(info.getBadgedIcon(dpi), percent) }.getOrNull()
+        }
     }
     // The app's original adaptive layers survive a user-selected glyph. Each
     // caller owns its bounds; the original icon cache is cleared on package scans.
@@ -283,15 +337,17 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
         if(custom!=null&&custom.pkg!=dialPackage&&custom.id!=find("phone")?.id)return launch(custom.id,flags)
         return openPicker(flags)
     }
-    private fun launchPersonal(c:ComponentName,flags:Int):Boolean {
+    private fun launchPersonal(c:ComponentName,flags:Int,fromPackageManager:Boolean=false):Boolean {
         // LauncherApps has no Intent flags parameter. Retain it as fallback if the
         // explicit launcher Intent cannot be started on this device.
         fun systemLaunch()=runCatching{launcher.startMainActivity(c,Process.myUserHandle(),null,null)}.isSuccess
-        if(flags==0&&systemLaunch())return true
+        // A component found only by PackageManager may be absent from LauncherApps.
+        val systemFirst=!fromPackageManager&&flags==0
+        if(systemFirst&&systemLaunch())return true
         val main=Intent.makeMainActivity(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
             Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or flags)
         if(runCatching{a.startActivity(main)}.isSuccess)return true
-        return flags!=0&&systemLaunch()
+        return !systemFirst&&systemLaunch()
     }
 
     fun launch(id:String,flags:Int=0):Boolean{
@@ -304,7 +360,7 @@ internal class Catalog(private val a:HomeActivity,private val prefs:SharedPrefer
         if(AppInstance.secondary(id))return false
         val c=ComponentName.unflattenFromString(e?.id?:id)
         if(c!=null){
-            if(launchPersonal(c,flags))return true
+            if(launchPersonal(c,flags,fromPackageManager=e!=null&&e.activity==null))return true
             // An alias may switch before the package callback or the first scan.
             // Only query Android after a failed launch, and retry at most once.
             val user=Process.myUserHandle()

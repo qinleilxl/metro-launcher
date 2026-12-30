@@ -54,15 +54,15 @@ internal fun HomeActivity.customizeApp(id:String){
 }
 internal fun HomeActivity.tileEditor(tile:Tile)=showPage(TileEditor(this,tile))
 
-internal fun HomeActivity.tileCenter(initial:Int=0){
+internal fun HomeActivity.tileCenter(initial:Int=0):MetroPanel{
     val p=MetroPanel(this,tr("磁贴"))
     var index=initial
     val order=listOf("people","photo","calendar","weather","music","clock","battery","note")
-    fun rowFor(tile:Tile){
+    fun rowFor(tile:Tile):View{
         val name=if(tile.simple)faceStyle(tile.id).title.ifBlank{catalog.label(tile.id)} else tile.groupLabel
         val cover=AppIconView(this,dp(38)).apply{
             if(tile.simple)bindFace(tile.id)
-            else bind(getDrawable(if(tile.stack)R.drawable.g_cells else R.drawable.g_files))
+            else bind(getDrawable(if(tile.stack || tile.workspace != null)R.drawable.g_cells else R.drawable.g_files))
         }
         val owner=board.owner(tile.id)
         val status=when{
@@ -72,14 +72,20 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
             owner.stack->tr("在聚合磁贴中")
             else->tr("已固定对应应用")
         }
-        p.body.addView(row().apply{
+        return row().apply{
             addView(cover,dp(38),dp(38))
             weight(label(name,19).apply{pad(13,0);isSingleLine=true;ellipsize=TextUtils.TruncateAt.END})
-            addView(label(status,13,palette.muted))
-            addView(symbol(R.drawable.g_chev).apply{pad(4,0)},dp(23),dp(18))
+            addView(label(status,14,palette.muted).apply{maxWidth=dp(116)})
+            addView(symbol(R.drawable.g_chev).apply{setColorFilter(palette.muted)},dp(22),dp(16))
             minimumHeight=dp(58)
             press{if(tile.simple)customizeApp(tile.id)else configureTile(tile)}
-        })
+        }
+    }
+    fun rows(tiles:List<Tile>){
+        tiles.chunked(2).forEach{pair->
+            val second=pair.getOrNull(1)?.let{rowFor(it)}
+            p.body.addView(SettingsPair(this,rowFor(pair.first()),second,tiles=true),FILL,AUTO)
+        }
     }
     fun render(){
         p.body.removeAllViews()
@@ -87,9 +93,9 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
             0->{
                 p.heading(tr("常用动态磁贴"))
                 val list=initialTiles().associateBy{it.id}
-                order.forEach{rowFor(list.getValue(it))}
+                rows(order.map{list.getValue(it)})
                 p.heading(tr("其他内置磁贴"))
-                list.values.filter{it.id !in order}.forEach{rowFor(it)}
+                rows(list.values.filter{it.id !in order})
             }
             1->{
                 val tiles=board.tiles.filter{it.id !in builtinMap&&!it.id.startsWith("widget:")}
@@ -97,13 +103,15 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
                     dismissPages();pages.go(true,false)
                 }
                 if(tiles.isNotEmpty())p.heading(tr("已固定"))
-                for(t in tiles){
-                    rowFor(t)
-                    if(t.folder||t.stack)t.members.filter{it.isNotBlank()&&it !in builtinMap}.forEach{rowFor(Tile(it))}
-                }
+                rows(buildList{
+                    for(t in tiles){
+                        add(t)
+                        if(t.folder||t.stack)t.members.filter{it.isNotBlank()&&it !in builtinMap}.forEach{add(Tile(it))}
+                    }
+                })
             }
             else->{
-                p.heading(tr("默认外观"))
+                val appearance=p.heading(tr("默认外观"))
                 p.entry(tr("应用磁贴背景"),backgrounds[prefs.getString("appTileBackground","accent")]?:tr("主题色")){
                     choose(tr("应用磁贴背景"),backgrounds.values.toList()){i->
                         prefs.edit().putString("appTileBackground",backgrounds.keys.elementAt(i)).apply()
@@ -116,18 +124,19 @@ internal fun HomeActivity.tileCenter(initial:Int=0){
                     prefs.edit().putBoolean("faceLabels",it).apply();refreshCatalogFaces()
                 }
                 p.entry(tr("动态磁贴动画"),liveStyles[prefs.getString("liveStyle","flip")]?:tr("翻转")){globalLiveStyle()}
-                p.entry(tr("颜色与壁纸"),tr("深浅模式、主题色和全局透明度")){appearanceSettings()}
+                p.entry(tr("颜色与壁纸"),tr("深浅模式、主题色和全局透明度")){openSetting(SettingsSection.APPEARANCE)}
                 p.info(tr("单独设置过的项目保持不变。Android 小组件跟随全局主题色和壁纸。"))
-                p.heading(tr("内容"))
-                p.entry(tr("磁贴通知预览"),previewStatus()){previewSettings()}
+                val content=p.heading(tr("内容"))
+                p.entry(tr("磁贴通知预览"),previewStatus(),mark="previewStatus"){openSetting(SettingsSection.PREVIEWS, nested = true)}
                 p.entry(tr("指定磁贴打开的应用")){manageAppLinks()}
                 p.entry(tr("固定内置磁贴")){pinBuiltins()}
+                p.columnsFrom(appearance,content)
             }
         }
     }
-    p.addView(Pivot(this,listOf(tr("内置"),tr("应用"),tr("全局"))){index=it;render();p.scroll.scrollTo(0,0)}.apply{select(initial)},1)
+    p.addView(Pivot(this,listOf(tr("内置"),tr("应用"),tr("全局"))){index=it;p.tag=SettingsSection.tiles(index);render();p.scroll.scrollTo(0,0)}.apply{select(initial)},1)
     p.refresh={val y=p.scroll.scrollY;render();p.scroll.post{p.scroll.scrollTo(0,y)}}
-    showPage(p)
+    return p
 }
 
 internal class TileEditor(

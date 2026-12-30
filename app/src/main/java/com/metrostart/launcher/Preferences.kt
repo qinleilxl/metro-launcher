@@ -22,8 +22,17 @@ internal fun HomeActivity.pinBuiltins(){
 internal fun HomeActivity.bind(id:String,missing:Boolean=false){
     val apps=catalog.apps.filterNot{it.secondary}
     val title=if(missing)tr("为“{0}”选择应用", catalog.label(id)) else tr("{0}打开方式", catalog.label(id))
-    val modes=if(id=="people")listOf(tr("系统联系人列表（推荐）"),tr("联系人选择页（兼容模式）"))else listOf(tr("自动匹配"))
+    val weatherWidget=id=="weather"&&missing&&catalog.samsungWeatherWidgetsOnly
+    val modes=when{
+        id=="people"->listOf(tr("系统联系人列表（推荐）"),tr("联系人选择页（兼容模式）"))
+        weatherWidget->listOf(tr("自动匹配"),SamsungWeather.widgetTitle)
+        else->listOf(tr("自动匹配"))
+    }
     choose(title,modes+apps.map{it.title}){i->
+        if(weatherWidget&&i==1){
+            chooseWidgetsFor(SamsungWeather.PACKAGE)
+            return@choose
+        }
         val binding=apps.getOrNull(i-modes.size)
         val existing=board.tiles.firstOrNull { it.includes(id) }
         if (binding!=null && existing!=null) {
@@ -47,25 +56,33 @@ internal fun HomeActivity.bind(id:String,missing:Boolean=false){
 
 internal fun HomeActivity.listenerStatus(enabled:Boolean=LiveFeed.enabled(this))=when{
     !enabled -> tr("未授予通知使用权")
-    !LiveFeed.connected -> tr("等待连接通知服务")
+    !LiveFeed.ready -> tr("等待连接通知服务")
     else -> tr("已开启 · 通知计数与音乐控制")
 }
-internal fun HomeActivity.updateNotificationPrompt(dialog:AlertDialog){
-    val enabled=LiveFeed.enabled(this)
-    val status=listenerStatus(enabled)
-    val hint=if(enabled&&!LiveFeed.connected)tr("\n已请求重新连接。若一直未连接，请在系统设置里关闭再重新开启 Metro 的通知使用权。\n") else ""
-    dialog.setMessage(tr("{0}\n{1}\n允许后，磁贴可以显示通知计数、未接来电、任务进度和播放控制。数字可能与应用内未读数不同。\n\n2×2 及以上的应用磁贴默认轮播最新通知。可在「磁贴通知预览」单独关闭。正文只临时用于本机显示，不写入文件、不上传。", status, hint))
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).text=if(enabled)tr("管理权限") else tr("前往授权")
-}
-internal fun HomeActivity.authorize(){
-    LiveFeed.retryNow()
-    val dialog=AlertDialog.Builder(this).setTitle(tr("通知使用权")).setMessage("")
-        .setPositiveButton(tr("管理权限")){_,_->external(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
-        .setNegativeButton(tr("完成"),null).create()
-    notificationPrompt=dialog
-    dialog.setOnDismissListener { if(notificationPrompt===dialog)notificationPrompt=null }
-    dialog.show()
-    updateNotificationPrompt(dialog)
+internal fun HomeActivity.authorize()=openSetting(SettingsSection.LISTENER,nested=true)
+
+internal fun HomeActivity.listenerSettings():MetroPanel{
+    val page=MetroPanel(this,tr("通知使用权"))
+    val details=label("",16,palette.muted).apply{
+        setLineSpacing(dp(4).toFloat(),1f)
+        pad(0,12)
+    }
+    val action=label("",18,accentInk).apply{
+        minimumHeight=dp(52)
+        press{external(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+    }
+    page.body.addView(details,FILL,AUTO)
+    page.body.addView(action,FILL,AUTO)
+    page.status={
+        val enabled=LiveFeed.enabled(this)
+        val status=listenerStatus(enabled)
+        val hint=if(enabled&&!LiveFeed.ready)tr("\n已请求重新连接。若一直未连接，请在系统设置里关闭再重新开启 Metro 的通知使用权。\n") else ""
+        val text=tr("{0}\n{1}\n允许后，磁贴可以显示通知计数、未接来电、任务进度和播放控制。数字可能与应用内未读数不同。\n\n2×2 及以上的应用磁贴默认轮播最新通知。可在「磁贴通知预览」单独关闭。正文只临时用于本机显示，不写入文件、不上传。", status, hint)
+        if(details.text!=text)details.text=text
+        action.text=if(enabled)tr("管理权限") else tr("前往授权")
+    }
+    page.refresh={LiveFeed.retryNow();page.status?.invoke()}
+    return page
 }
 internal fun HomeActivity.memo(agenda:Boolean){
     val key=if(agenda)"agenda" else "note"
@@ -82,22 +99,12 @@ internal fun HomeActivity.memo(agenda:Boolean){
         .setNeutralButton(tr("清空")){_,_->prefs.edit().remove(key).apply();invalidateFaces()}
         .setNegativeButton(tr("取消"),null).show()
 }
-internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
-    val screen=column().apply{setBackgroundColor(palette.background);pad(17,2)}
-    screen.tag="appearance"
-    val body=column()
-    val back=symbol(R.drawable.g_back,tr("返回")).apply{pad(9,9);press{closePage()}}
-    screen.addView(row().apply{
-        addView(back,dp(45),dp(48));weight(label(tr("颜色与壁纸"),31).apply{pad(9,0);fitLine(16,31)},dp(60))
-    },FILL,dp(69))
-    val scroll=ScrollView(this).apply{tag="settingsScroll";isVerticalScrollBarEnabled=false;addView(body)}
-    screen.addView(scroll,LinearLayout.LayoutParams(FILL,0,1f))
+internal fun HomeActivity.appearanceSettings():MetroPanel{
+    val screen=MetroPanel(this,tr("颜色与壁纸"))
+    val body=screen.body
     val headings=mutableListOf<TextView>()
-    fun group(s:String){
-        val title=label(s,16,accentInk).apply{setPadding(0,dp(18),0,dp(7))}
-        headings.add(title);body.addView(title)
-    }
-    group(tr("桌面背景"))
+    fun group(s:String)=screen.heading(s).also{headings.add(it)}
+    val background=group(tr("桌面背景"))
     // Give translated labels their natural width. Stack the options on narrow
     // screens or at larger font sizes instead of clipping the longest label.
     val modes=object:RadioGroup(this){
@@ -154,10 +161,10 @@ internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
     swatches=AccentGrid(this,tr("主题色")){color->
         prefs.edit().putInt("accent",color).apply()
         rememberColor(color)
+        refreshSettingsMenu()
         updateWall()
         tint()
     }
-    body.addView(swatches,FILL,AUTO)
     group(tr("壁纸"))
     val hasWall=!prefs.getString("wall","").isNullOrBlank()
     val showWall=Switch(this).apply{
@@ -222,38 +229,31 @@ internal fun HomeActivity.appearanceSettings(restoreY:Int?=null){
         }
     })
     body.addView(opacity,FILL,dp(44))
-    tint();showPage(screen,animate=restoreY==null)
-    if(restoreY!=null)scroll.post{scroll.scrollTo(0,restoreY)}
+    body.addView(swatches,FILL,AUTO)
+    screen.columnsFrom(background,swatches)
+    tint()
+    return screen
 }
 
-internal fun HomeActivity.instructions() {
-        choose(tr("使用指南"), listOf(tr("默认桌面"), tr("手势兼容模式"), tr("固定与整理磁贴"), tr("自动布局"), tr("调整壁纸位置"), tr("聚合磁贴"), tr("应用分身"))) { index ->
-            if (index == 0) homeHelp()
-            else if (index == 1) gestureHelp()
-            else {
-                val (title, message) = when (index) {
-                    2 -> {
-                        val intro=if(boardFormat.tablet)
-                            tr("竖屏上下滚动，横屏左右滚动。横屏点右下角「所有应用」，或滚到最右端再左滑。固定的内容共用，位置和大小分开保存。")
-                        else tr("左滑打开应用列表，长按应用即可固定或多选。")
-                        tr("固定与整理磁贴") to tr("{0}\n\n长按磁贴进入编辑。按住其他磁贴片刻即可选中，直接滑动可滚动桌面。拖动右下角调整大小，拖到另一个应用中央并停留可创建文件夹。点空白处退出。", intro)
-                    }
-                    3 -> tr("自动布局") to tr("长按桌面磁贴，点「自动布局」预览全部已固定的磁贴。点「换一换」试试其他排列，也可以点模板名自己选。返回不会保存。\n\n点「应用布局」后，可在桌面底部点「撤销」。提示消失后，长按磁贴也能撤销。")
-                    4 -> tr("调整壁纸位置") to tr("在「颜色与壁纸」选图，或点「调整壁纸位置」。单指拖动，用双指或滑杆缩放。关闭「预览磁贴」可单独查看壁纸。\n\n「重置取景」会将图片居中，缩放恢复到 100%。点「保存」生效，返回或取消会保留原设置。")
-                    5 -> tr("聚合磁贴") to tr("在桌面设置中新建聚合磁贴，最多放入 6 个应用。\n\n长按聚合磁贴，点「设置 → 设置应用与位置」。长按图标拖到另一面可互换，拖到空位可移动。点图标更换应用，右上角 × 移除，右下角齿轮单独设置。点「撤销」还原上一步，点「完成」保存布局。\n\n按住磁贴直到轻轻下沉，再滑动切换应用。手指不用抬起，可以先横滑再竖滑，也可以先竖滑再横滑。直接滑动可滚动桌面。")
-                    else -> tr("应用分身") to tr("在手机系统中创建分身，再到「所有应用」搜索「分身」。带 Ⅱ 标识的应用可以单独固定。部分系统只在自带桌面显示分身。")
-                }
-                AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton(tr("知道了"),null).show()
-            }
+internal fun HomeActivity.resetSettings():MetroPanel{
+    val page=MetroPanel(this,tr("恢复初始布局"))
+    val scope=if(boardFormat.tablet || prefs.contains(BoardLayout.WIDE.key) ||
+        prefs.contains(BoardLayout.LANDSCAPE.key))tr("横屏和竖屏都会恢复初始布局。") else ""
+    val warning=tr("{0}将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。", scope)
+    page.body.addView(label(warning,16,palette.muted).apply{
+        pad(0,12)
+        setLineSpacing(dp(4).toFloat(),1f)
+    })
+    page.body.addView(label(tr("恢复初始布局"),18,palette.error).apply{
+        minimumHeight=dp(52)
+        press{
+            AlertDialog.Builder(this@resetSettings).setTitle(tr("恢复初始布局？")).setMessage(warning)
+                .setPositiveButton(tr("恢复")){_,_->reset()}.setNegativeButton(tr("取消"),null).show()
         }
-    }
+    },FILL,AUTO)
+    return page
+}
 
-internal fun HomeActivity.resetPrompt() {
-        val scope=if(boardFormat.tablet || prefs.contains(BoardLayout.WIDE.key) ||
-            prefs.contains(BoardLayout.LANDSCAPE.key))tr("横屏和竖屏都会恢复初始布局。") else ""
-        AlertDialog.Builder(this).setTitle(tr("恢复初始布局？")).setMessage(tr("{0}将重新排列内置磁贴，移除额外固定的应用和小组件。保留应用本身、便笺及个性化设置。", scope))
-            .setPositiveButton(tr("恢复")){_,_->reset()}.setNegativeButton(tr("取消"),null).show()
-    }
 internal fun HomeActivity.pickPictures(wall:Boolean){
     val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!wall)

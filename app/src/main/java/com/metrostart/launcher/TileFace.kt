@@ -336,11 +336,12 @@ internal class TileFace(
         val n=if(count>99)"99+" else count.toString()
         var size=if(small)28f else 47f
         if(key !in builtinMap||store!=null)size=if(small)37f else 59f
+        if(small && icon is AppSourceIcon)size=minOf(W,H)*IconLibrary.SMALL_FRACTION
         if(!small)size*=minOf(1.65f,minOf(W,H)/119f)
         val cornerBadge = !style.showIcon || small || style.fill || style.scale != 100 || style.dx != 0 || style.dy != 0
         if(count>9&&!cornerBadge)size=39f
         val off=if(!cornerBadge&&count>0) (n.length*8f+6f) else 0f
-        size = if (style.fill) minOf(W,H) else size * style.scale / 100f
+        size = if (style.fill) minOf(W,H) else icon.scaledIconSide(size, minOf(W,H) * .9f, style.scale != 100) * style.scale / 100f
         val left = (W-size)/2 - off + W*style.dx/100f
         val top = (H-size)/2 - (if (small || style.fill || !style.showLabel) 0f else 4f) + H*style.dy/100f
         tileIcon(left,top,size)

@@ -5,6 +5,15 @@ import kotlin.math.abs
 internal enum class SwipeEdge { LEFT, RIGHT, BOTTOM }
 internal enum class SwipeAction { BACK, HOME, RECENTS }
 
+/** Keep the compatibility strip clear of the system's own swipe start area.
+ * A managed three-button replacement is the one case where Metro owns it. */
+internal fun edgeBottomOffset(managed: Boolean, gestures: Boolean, bottom: Int,
+                              sideBar: Boolean, mandatory: Int, buttonFallback: Int): Int = when {
+    managed && gestures -> 0
+    !gestures && bottom == 0 && !sideBar -> maxOf(buttonFallback, mandatory)
+    else -> maxOf(bottom, mandatory)
+}
+
 /** One pointer, from DOWN to UP. Offsets are relative to DOWN in screen pixels. */
 internal class EdgeSwipe(val edge: SwipeEdge, val distance: Float, val holdMs: Long) {
     private var ended = false
@@ -43,7 +52,11 @@ internal class EdgeSwipe(val edge: SwipeEdge, val distance: Float, val holdMs: L
         // so a long, continuous swipe does not count as holding still.
         val x = dx - anchorX
         val y = dy - anchorY
-        val slop = distance * .12f
+        // Once the hold has completed, tolerate the small drift that comes
+        // with lifting a finger. Keep the original anchor so a renewed swipe
+        // still cancels the hold. Direction and pullback checks run first.
+        val held = deadline?.let { timeMs >= it } == true
+        val slop = distance * if (held) .24f else .12f
         if (deadline == null || x * x + y * y > slop * slop) {
             anchorX = dx
             anchorY = dy

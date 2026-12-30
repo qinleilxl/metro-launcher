@@ -1,14 +1,13 @@
 package com.metrostart.launcher
 
-import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
-import android.widget.ScrollView
+import android.view.View
+import android.widget.Switch
 
 internal const val REQUEST_DEFAULT_HOME = 730
 private const val GUIDE_VISIT = "homeGuideVisit"
@@ -23,15 +22,19 @@ internal fun Context.homeStatus(): HomeStatus {
             else -> HomeTarget.OTHER
         }
     }.getOrDefault(HomeTarget.UNKNOWN)
-    val held = if (Build.VERSION.SDK_INT >= 29) runCatching {
-        val roles = getSystemService(RoleManager::class.java)
-        if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME))
-            roles.isRoleHeld(RoleManager.ROLE_HOME) else null
-    }.getOrNull() else null
-    return HomeStatus(held, target)
+    return HomeStatus(homeRoleHeld(), target)
 }
 
-internal fun HomeActivity.homeCaption() = homeStatus().summary
+internal fun Context.homeRoleHeld() = if (Build.VERSION.SDK_INT >= 29) runCatching {
+    val roles = getSystemService(RoleManager::class.java)
+    if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME))
+        roles.isRoleHeld(RoleManager.ROLE_HOME) else null
+}.getOrNull() else null
+
+internal fun HomeActivity.homeCaption(state: HomeStatus = homeStatus()) =
+    if (state.roleHeld == true && LocalBridge.homeReturnActive)
+        tr("OPPO 上滑返回 Metro") + " · " + tr("已开启")
+    else state.summary
 
 private fun HomeActivity.openHomeSettings() {
     val intent = systemPanel(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
@@ -76,19 +79,19 @@ internal fun HomeActivity.openSystemGestures() {
     if (!external(Intent(Settings.ACTION_SETTINGS))) consumeGuideVisit()
 }
 
-internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigationOnly: Boolean = false) {
-    if (isFinishing || isDestroyed || refreshHomeGuide != null) return
+internal fun HomeActivity.defaultHomePanel(navigationOnly: Boolean = false): MetroPanel {
     val family = deviceFamily
     val bar = NavigationBar(this)
-    val panel = column().apply { setBackgroundColor(palette.panel); pad(21, 15) }
-    val scroll = ScrollView(this).apply { addView(panel) }
-    val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton(tr("完成"), null).create()
-    var attempted = afterNavigation
+    val page = MetroPanel(this, if (navigationOnly) tr("手势导航") else tr("默认桌面"))
+    val panel = column()
+    val help = if (navigationOnly) gestureHelp() else homeHelp()
+    page.body.addView(SettingsPair(this, panel, guideNote(help)), FILL, AUTO)
+    var attempted = false
     var showHomeList = false
     var access: NavigationAccess? = null
     var error: String? = null
     fun action(s: String, primary: Boolean = false, click: () -> Unit) {
-        panel.addView(label(if (primary) s else "$s  ›", 17, if (primary) Color.WHITE else palette.link).apply {
+        panel.addView(label(if (primary) s else "$s  ›", 17, if (primary) accentText else accentInk).apply {
             if (primary) { setBackgroundColor(accent); gravity = Gravity.CENTER }
             minimumHeight = dp(48)
             pad(0, 8)
@@ -96,53 +99,50 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
         }, FILL, AUTO)
     }
     fun compatibility() {
-        dialog.dismiss()
-        gestureSettings()
+        openSetting(SettingsSection.GESTURES, nested = true)
     }
     fun chooseHome() {
-        // Changing HOME may relaunch our singleTask activity and dismiss this dialog.
+        // Changing HOME may relaunch our singleTask activity and dismiss this page.
         error = null
         recordGuideVisit(attempted)
         if (showHomeList) openHomeSettings() else requestHome()
         showHomeList = true
     }
-    fun setHomeWithShizuku() {
+    fun setHomeWithService() {
         if (NavigationAccess.busy) return toast(tr("正在处理授权，请稍候"))
         if (homeStatus().selected || bar.pending()) {
-            refreshHomeGuide?.invoke(false)
+            page.refresh?.invoke()
             return
         }
-        val service = shizukuState()
+        val service = enhancedState()
         if (service != ShizukuState.READY && service != ShizukuState.ALLOWED) {
-            shizukuHelp(service, home = true)
+            openSetting(SettingsSection.ACTIVATION, nested = true)
             return
         }
         error = null
         val request = NavigationAccess(applicationContext, NavigationAccess.Action.SET_HOME,
-            { dialog.isShowing && panel.hasWindowFocus() && !isFinishing && !isDestroyed },
+            { page.isAttachedToWindow && panel.hasWindowFocus() && !isFinishing && !isDestroyed },
             { !bar.pending() && !homeStatus().selected }) { failure ->
             access = null
-            if (dialog.isShowing && !isFinishing && !isDestroyed) {
+            if (page.isAttachedToWindow && !isFinishing && !isDestroyed) {
                 error = failure
                 updateHomeStatus()
-                refreshHomeGuide?.invoke(false)
+                page.refresh?.invoke()
                 if (homeStatus().selected) toast(tr("当前默认桌面为 Metro"))
             }
         }
         access = request
         request.start()
-        refreshHomeGuide?.invoke(false)
+        page.refresh?.invoke()
     }
     fun render() {
         val state = homeStatus()
         val mode = SystemNavigation.read(bar.read())
         val route = XiaomiStep.next(state, mode, attempted, bar.pending())
         panel.removeAllViews()
-        panel.addView(if (navigationOnly) settingsHeading(tr("手势导航"), ::gestureHelp)
-            else settingsHeading(tr("默认桌面"), ::homeHelp), FILL, AUTO)
         val recover = family == DeviceFamily.XIAOMI && route == XiaomiStep.RESTORE_BUTTONS
         val summary = when {
-            family != DeviceFamily.XIAOMI -> state.summary
+            family != DeviceFamily.XIAOMI -> homeCaption(state)
             route == XiaomiStep.MANAGED -> tr("请先恢复三键再更改桌面或导航方式")
             recover -> tr("请先选回经典导航键，再选择 Metro")
             !state.selected -> state.summary
@@ -164,6 +164,37 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
             action(tr("选择默认桌面")) { chooseHome() }
             return
         }
+        if (family == DeviceFamily.OPPO && Build.VERSION.SDK_INT >= 31 &&
+            (state.roleHeld == true || MetroActivation.homeReturn(this))) {
+            panel.addView(Switch(this).apply {
+                text = tr("OPPO 上滑返回 Metro")
+                textSize = 18f
+                setTextColor(palette.foreground)
+                switchPadding = dp(12)
+                minimumHeight = dp(52)
+                isChecked = MetroActivation.homeReturn(context)
+                isEnabled = isChecked || (MetroActivation.connected && state.roleHeld == true)
+                setOnCheckedChangeListener { _, on ->
+                    isEnabled = false
+                    MetroActivation.setHomeReturn(context, on) { ok ->
+                        if (page.isAttachedToWindow && !isDestroyed && !isFinishing) {
+                            if (!ok) toast(tr("请检查增强服务后重试。"))
+                            updateHomeStatus()
+                            page.refresh?.invoke()
+                        }
+                    }
+                }
+            }, FILL, AUTO)
+            panel.addView(label(tr("需将 Metro 设为默认桌面并连接内置无线 ADB。系统打开原桌面时会自动切回 Metro。已有悬浮窗权限时会提前显示磁贴。要直接返回，可启用兼容手势，从系统手势条上方的中央上滑。"), 15, palette.muted).apply { pad(0, 8) })
+            if (!MetroActivation.connected && (state.selected || shizukuState() in listOf(ShizukuState.READY, ShizukuState.ALLOWED)))
+                action(tr("激活增强服务")) { openSetting(SettingsSection.ACTIVATION, nested = true) }
+            if (state.roleHeld == true && (state.selected || LocalBridge.homeReturnActive)) {
+                if (LocalBridge.homeReturnActive)
+                    action(tr("设置兼容手势")) { compatibility() }
+                action(tr("更改默认桌面")) { openHomeSettings() }
+                return
+            }
+        }
         if (!state.selected) {
             val label = if (showHomeList || !state.canRequest) tr("选择默认桌面") else tr("设为默认桌面")
             action(label, true) { chooseHome() }
@@ -174,11 +205,13 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
             }
         }
         if (!state.selected && !bar.pending()) {
-            val service = shizukuState()
+            val service = enhancedState()
             if (error != null || state.offerShizuku(family, showHomeList, service)) {
-                val hint = error ?: tr("列表只有系统桌面？可用 Shizuku 为当前用户设置 Metro。不会停用系统桌面或更改导航方式。")
+                val hint = error ?: tr("列表只有系统桌面？可通过增强服务为当前用户设置 Metro。不会停用系统桌面或更改导航方式。")
                 panel.addView(label(hint, 15, palette.muted).apply { pad(0, 10) })
-                action(tr("Shizuku 一键设为默认桌面")) { setHomeWithShizuku() }
+                if (service == ShizukuState.READY || service == ShizukuState.ALLOWED)
+                    action(tr("一键设为默认桌面")) { setHomeWithService() }
+                else action(tr("激活增强服务")) { openSetting(SettingsSection.ACTIVATION, nested = true) }
             }
         }
         if (family == DeviceFamily.XIAOMI && state.selected) {
@@ -201,13 +234,28 @@ internal fun HomeActivity.defaultHome(afterNavigation: Boolean = false, navigati
         if (state.selected && !navigationOnly)
             action(tr("更改默认桌面"), family != DeviceFamily.XIAOMI) { openHomeSettings() }
     }
-    refreshHomeGuide = { returned ->
+    page.refresh = ::render
+    page.guideReturn = { returned ->
         attempted = attempted || returned
-        if (dialog.isShowing) render()
+        render()
     }
-    render()
-    showGestureDialog(dialog) {
-        access?.close()
-        refreshHomeGuide = null
+    page.saveState = {
+        android.os.Bundle().apply {
+            putBoolean("attempted", attempted)
+            putBoolean("showHomeList", showHomeList)
+        }
     }
+    page.restoreState = {
+        attempted = it.getBoolean("attempted")
+        showHomeList = it.getBoolean("showHomeList")
+        render()
+    }
+    page.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) {
+            access?.close()
+            access = null
+        }
+    })
+    return page
 }

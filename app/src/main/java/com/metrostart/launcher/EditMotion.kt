@@ -5,17 +5,20 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Capture the state at DOWN. A short tap on a neighbour never changes focus,
- * even if selection changes independently before UP. */
+/** Capture the state at DOWN. Only a stationary hold can transfer edit focus. */
 internal enum class TilePress {
     NORMAL, SELECTED, WAIT_FOR_FOCUS;
 
     val capturesDown get() = this == SELECTED
-    fun canTap(held: Boolean) = !held && this != WAIT_FOR_FOCUS
+    fun canTap(held: Boolean, exitOnNeighbour: Boolean = true) =
+        !held && (this != WAIT_FOR_FOCUS || exitOnNeighbour)
     fun canDrag(held: Boolean) = held || capturesDown
     fun delay(normal: Long) = if (this == WAIT_FOR_FOCUS) 220L else normal
 
     companion object {
+        const val CONTINUE_TO_EDIT_MS = 400L
+        fun firstDelay(timeout: Int) = timeout.toLong().coerceIn(350L, 500L)
+
         fun begin(editing: Boolean, selected: Boolean) = when {
             !editing -> NORMAL
             selected -> SELECTED

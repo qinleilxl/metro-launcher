@@ -104,7 +104,7 @@ internal class WidgetPicker(private val a: HomeActivity, private val add: (AppWi
                 name.text = app.title
                 count.text = tr("{0} 个", app.items.size)
                 arrow.rotation = if (open) 90f else 0f
-                image(icon, app.pkg, 40) { pm.getApplicationIcon(app.pkg) }
+                image(icon, app.pkg, 40) { AppSourceIcon.create(pm.getApplicationIcon(app.pkg)) }
             }
         }
 

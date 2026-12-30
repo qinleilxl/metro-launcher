@@ -1,6 +1,7 @@
 package com.metrostart.launcher
 
 import android.content.res.ColorStateList
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -17,11 +18,21 @@ import android.widget.SeekBar
 import android.widget.Space
 import android.widget.Switch
 import java.io.File
+import java.lang.ref.WeakReference
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-internal fun HomeActivity.savedWallpaperPosition() = WallpaperPosition(
-    prefs.getFloat("wall.zoom", 1f), prefs.getFloat("wall.x", .5f), prefs.getFloat("wall.y", .5f))
+internal fun SharedPreferences.savedWallpaperPosition() = WallpaperPosition(
+    getFloat("wall.zoom", 1f), getFloat("wall.x", .5f), getFloat("wall.y", .5f))
+
+/** Only share committed images between activities. A cancelled editor preview
+ * must never appear on the workspace, or keep its bitmap alive. */
+internal object SavedWallpaper {
+    const val REVISION = "wall.revision"
+    private var cached = WeakReference<Bitmap>(null)
+    val image get() = cached.get()?.takeUnless { it.isRecycled }
+    fun remember(bitmap: Bitmap) { cached = WeakReference(bitmap) }
+}
 
 internal class WallpaperLayer(private val home: HomeActivity) : View(home) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 184 }
@@ -99,7 +110,7 @@ internal class WallpaperEditor(private val a: HomeActivity) : FrameLayout(a) {
         bitmap = image
         restoreDrawer = a.pages.drawer
         if (restoreDrawer) a.pages.go(false, false)
-        a.renderWallpaper(image, if (file == null) a.savedWallpaperPosition() else WallpaperPosition())
+        a.renderWallpaper(image, if (file == null) a.prefs.savedWallpaperPosition() else WallpaperPosition())
         removeView(loading)
         showTiles = a.board.tiles.isNotEmpty()
         contentDescription = tr("拖动调整位置，双指缩放")
@@ -199,6 +210,9 @@ internal class WallpaperEditor(private val a: HomeActivity) : FrameLayout(a) {
             }
             staged = null
             a.pictures.rememberWallpaper(image)
+            // The path stays localWall.jpg even if a different photo replaces it.
+            SavedWallpaper.remember(image)
+            edit.putLong(SavedWallpaper.REVISION, a.prefs.getLong(SavedWallpaper.REVISION, 0L) + 1L)
             edit.putString("wall", "localWall").putBoolean("showWall", true)
         }
         val p = a.wallPosition

@@ -1,6 +1,15 @@
 package com.metrostart.launcher
 
 fun main() {
+    // Native gesture indicator, hidden indicator, three buttons, and
+    // landscape side buttons. Only an active replacement uses offset zero.
+    check(edgeBottomOffset(false, true, 60, false, 84, 144) == 84)
+    check(edgeBottomOffset(false, true, 0, false, 64, 144) == 64)
+    check(edgeBottomOffset(false, true, 96, false, 72, 144) == 96)
+    check(edgeBottomOffset(false, false, 0, false, 0, 144) == 144)
+    check(edgeBottomOffset(false, false, 0, true, 0, 144) == 0)
+    check(edgeBottomOffset(true, true, 60, false, 84, 144) == 0)
+    check(edgeBottomOffset(true, false, 144, false, 0, 144) == 144)
     fun swipe(edge: SwipeEdge = SwipeEdge.BOTTOM) = EdgeSwipe(edge, 100f, 300L)
 
     for (edge in SwipeEdge.entries) {
@@ -59,6 +68,22 @@ fun main() {
     with(swipe()) {
         move(0f, -150f, 100)
         check(release(0f, -70f, 500) == null)
+    }
+    for ((time, expected) in listOf(399L to SwipeAction.HOME, 410L to SwipeAction.RECENTS)) {
+        with(swipe()) {
+            move(0f, -150f, 100)
+            check(release(0f, -163f, time) == expected)
+        }
+    }
+    with(swipe()) {
+        move(0f, -150f, 100)
+        move(0f, -163f, 410)
+        check(readyAt() == 400L)
+        check(release(0f, -180f, 450) == SwipeAction.HOME)
+    }
+    with(swipe()) {
+        move(0f, -150f, 100)
+        check(release(120f, -150f, 410) == null)
     }
     with(swipe()) {
         for (i in 0..120) move(0f, -100f - 2f * i, 100L + i * 16L)

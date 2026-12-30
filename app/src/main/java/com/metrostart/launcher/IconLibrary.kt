@@ -19,6 +19,16 @@ internal object IconLibrary {
     const val FOREGROUND = "adaptive-foreground"
     const val ORIGINAL = "original"
     const val AUTO_PREF = "icons.auto"
+    const val SCALE_PREF = "icons.appScale"
+    const val MIN_SCALE = 70
+    const val MAX_SCALE = 140
+    const val SMALL_FRACTION = .60f
+
+    // A manual tile size or fill takes precedence. Folder cells and list rows
+    // leave less space for enlargement than standalone tiles.
+    fun scaledSide(base: Float, percent: Int, limit: Float, custom: Boolean = false) =
+        if (custom || percent == 100) base
+        else minOf(limit, base * percent.coerceIn(MIN_SCALE, MAX_SCALE) / 100f)
     // Older releases saved the pair as two independent choices. Keep those
     // working without a migration, and leave foreground-only icons alone.
     fun paired(choice: String?, background: String, visible: Boolean) =

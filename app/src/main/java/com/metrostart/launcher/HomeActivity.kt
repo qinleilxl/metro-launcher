@@ -2,11 +2,11 @@ package com.metrostart.launcher
 
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.*
 import android.content.pm.ActivityInfo
 import android.content.pm.LauncherApps
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.*
 import android.provider.Settings
@@ -42,13 +42,20 @@ class HomeActivity:Activity(){
     internal val io=Executors.newSingleThreadExecutor()
     private val ui=Handler(Looper.getMainLooper())
     private val root by lazy{FrameLayout(this)}
+    private var homePreview:HomePreview?=null
     private val wallpaper by lazy{WallpaperLayer(this)}
     internal var wallPosition=WallpaperPosition()
         private set
     // Keep the opaque canvas and wallpaper in the frame captured during app handoff.
     private val contentLayer by lazy{FrameLayout(this)}
+    // Only the bare white Start canvas needs compensation. Never fade the
+    // window, a full-screen wallpaper, a folder or a settings page.
+    internal val returnCanvas: ColorDrawable?
+        get() = if (palette.light && wallpaper.image == null && dialogPage == null && board.folder == null)
+            root.background as? ColorDrawable else null
     internal val stackCubes=mutableMapOf<String,StackCube>()
     private var dialogPage:View?=null
+    private val pageContent get()=(dialogPage as? SettingsHub)?.detail?:dialogPage
     private val parents = java.util.ArrayDeque<View>()
     internal var inlineFolders: Boolean
         get() = prefs.getBoolean("inlineFolders", false)
@@ -65,10 +72,9 @@ class HomeActivity:Activity(){
         val app=catalog.find(id) ?: return accent
         return iconTints[app.id] ?: catalog.dominantColor(app)?.also { iconTints.put(app.id,it) } ?: accent
     }
-    internal val gestureDialogs = mutableSetOf<AlertDialog>()
+    internal val gestureDialogs = mutableSetOf<android.app.Dialog>()
+    internal val windowLaunch = WindowLaunch(this)
     internal var navigationTrial: NavigationTrial? = null
-    internal var notificationPrompt: AlertDialog? = null
-    internal var refreshHomeGuide: ((Boolean) -> Unit)? = null
     internal fun updateHomeStatus() {
         dialogPage?.findViewWithTag<TextView>("homeStatus")?.text = homeCaption()
     }
@@ -80,33 +86,49 @@ class HomeActivity:Activity(){
         val first = introduceHome
         introduceHome = false
         updateHomeStatus()
-        val update = refreshHomeGuide
+        val update = (pageContent as? MetroPanel)?.guideReturn
         if (update != null) update(visited)
         else if (navigationTrial == null && gestureDialogs.isEmpty() && (visited ||
             (returned == GuideReturn.HOME && homeStatus().selected) ||
-            (first && dialogPage == null && !homeStatus().selected)))
-            defaultHome(visited)
+            (first && dialogPage == null && !homeStatus().selected))) {
+            openSetting(SettingsSection.DEFAULT_HOME)
+            (pageContent as? MetroPanel)?.guideReturn?.invoke(visited)
+        }
     }
     private var active=false
-    internal var charge:Int?=null
-        private set
-    internal var charging=false
-        private set
-    internal var freeSpace:String?=null
-        private set
-    internal var ringMode:String?=null
-        private set
-    internal var nextAlarm:String?=null
-        private set
+    private data class Status(val charge:Int?,val charging:Boolean,val freeSpace:String?,
+                              val ringMode:String?,val nextAlarm:String?)
+    private var status=Status(null,false,null,null,null)
+    internal val charge get()=status.charge
+    internal val charging get()=status.charging
+    internal val freeSpace get()=status.freeSpace
+    internal val ringMode get()=status.ringMode
+    internal val nextAlarm get()=status.nextAlarm
+    private var statusRequest=0L
+    private var pendingStatus:Status?=null
+
+    // Binder calls and StatFs must not delay the first frame when Home resumes.
     private fun refreshStatus(){
+        val request=++statusRequest
+        io.execute {
+            val result=runCatching{readStatus()}.getOrNull() ?: return@execute
+            ui.post {
+                if(active && !isDestroyed && request==statusRequest){
+                    pendingStatus=result
+                    applyTileUpdates()
+                }
+            }
+        }
+    }
+    private fun readStatus():Status{
         val battery=getSystemService(android.os.BatteryManager::class.java)
-        charge=battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}
-        charging=battery?.isCharging==true
-        freeSpace=runCatching{
+        val charge=battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}
+        val charging=battery?.isCharging==true
+        val freeSpace=runCatching{
             val space=StatFs(Environment.getDataDirectory().path)
             android.text.format.Formatter.formatShortFileSize(this,space.availableBytes)
         }.getOrNull()
-        ringMode=runCatching {
+        val ringMode=runCatching {
             val audio=getSystemService(android.media.AudioManager::class.java)?:return@runCatching null
             when(audio.ringerMode){
                 android.media.AudioManager.RINGER_MODE_SILENT -> tr("静音")
@@ -119,7 +141,7 @@ class HomeActivity:Activity(){
                 else -> null
             }
         }.getOrNull()
-        nextAlarm=runCatching{
+        val nextAlarm=runCatching{
             getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock?.triggerTime
                 ?.takeIf{it>System.currentTimeMillis()}?.let{at->
                     val d=java.util.Date(at)
@@ -127,25 +149,65 @@ class HomeActivity:Activity(){
                     day+" "+android.text.format.DateFormat.getTimeFormat(this).format(d)
                 }
         }.getOrNull()
+        return Status(charge,charging,freeSpace,ringMode,nextAlarm)
     }
     private var tick=0
     private var touching=false
+    private var alignReturnTouch=false
     private fun applyLanguageUpdate(): Boolean {
         if (!LanguagePacks.pendingRefresh || touching || !hasWindowFocus() || isFinishing || isDestroyed ||
             board.editing || board.folder != null || pages.drawer || tileMotion.running ||
-            (dialogPage != null && dialogPage?.tag != "languages")) return false
+            (dialogPage != null && pageContent?.tag != SettingsSection.LANGUAGES)) return false
         LanguagePacks.init(this)
         recreate()
         return true
     }
     private var lastScan=0L
     private var wasAway=false
-    private var pendingFaces=false
-    private val tileMotion by lazy { TileMotion(contentLayer) {
-        if(pendingFaces&&!isDestroyed)refreshCatalogFaces()
-    } }
+    private var initialEntry=false
+    private val tileEntry=TileWave.Entry()
+    internal fun launchedFromHome() = tileEntry.launched(SystemClock.uptimeMillis())
+    private var awaitingReturnFocus=false
+    private var returnTile:String?=null
+    private var gestureEntry:HomeGesture.Return?=null
+    private val gestureReturn=TileWave.GestureReturn()
+    private val endHomePause=Runnable { if(gestureReturn.endPause())pauseHome() }
+    private var pendingCatalog:Catalog.Scan?=null
+    private var pendingFeed=false
+    private val tileMotion by lazy { TileMotion(contentLayer, ::queueTileUpdates) }
+    private fun queueTileUpdates(){
+        if(pendingCatalog!=null || pendingStatus!=null || pendingFeed)ui.post { applyTileUpdates() }
+    }
+    private val releaseTouch = Runnable {
+        touching=false
+        queueTileUpdates()
+    }
+    private fun applyTileUpdates(){
+        // DOWN can finish the wave. Keep the same child and app binding
+        // through UP, including ListView's delayed item click.
+        if(isDestroyed || tileMotion.running || touching)return
+        val previous=status
+        pendingStatus?.let{status=it;pendingStatus=null}
+        val data=pendingCatalog
+        if(data!=null){
+            pendingCatalog=null
+            catalog.apply(data)
+            if(prefs.getString("face.photo.bg",null)=="adaptive")album.sync()
+            iconTints.evictAll()
+            refreshCatalogFaces()
+            (pageContent as? MetroPanel)?.takeIf{it.tag==SettingsSection.PREVIEWS}?.status?.invoke()
+        }else if(previous!=status){
+            for(face in faces())when(face.key){
+                "battery","files","settings","clock"->face.invalidate()
+            }
+        }
+        if(pendingFeed && active){
+            pendingFeed=false
+            syncPreviewTargets()
+            LiveFeed.retryNow()
+        }
+    }
     internal fun refreshCatalogFaces(){
-        pendingFaces=false
         board.refreshFaces()
         pages.apps.update()
         syncPreviewTargets()
@@ -157,11 +219,10 @@ class HomeActivity:Activity(){
                 val data=runCatching{catalog.scan()}.getOrNull()
                 runOnUiThread{
                     if(!isDestroyed&&data!=null){
-                        catalog.apply(data)
-                        if(prefs.getString("face.photo.bg",null)=="adaptive")album.sync()
-                        iconTints.evictAll()
-                        // Rebinding a holder also resets its alpha. Wait until the wave releases it.
-                        if(tileMotion.running)pendingFaces=true else refreshCatalogFaces()
+                        // Keep the newest scan; matching aliases and clearing
+                        // icons mid-wave is as disruptive as rebinding the views.
+                        pendingCatalog=data
+                        applyTileUpdates()
                     }
                 }
             }
@@ -184,6 +245,7 @@ class HomeActivity:Activity(){
             val peopleTick = tick % PeopleGrid.INTERVAL_SECONDS == 0
             if (peopleTick && prefs.getBoolean("live",true)) (dialogPage as? TileEditor)?.pulsePeople()
             if (tick%15==0 && dialogPage!=null) updateNotificationStatus()
+            if (tick%15==0 && !touching && !tileMotion.running && !pendingFeed) LiveFeed.checkConnection()
             if(!board.editing&&board.folder?.editing!=true&&tilesVisible&&!pages.drawer){
                 if(tick%15==0)refreshStatus()
                 if(tick%60==0 && dialogPage == null) {
@@ -276,18 +338,36 @@ class HomeActivity:Activity(){
         root.requestApplyInsets()
     }
 
-    private fun Configuration.format()=BoardFormat(smallestScreenWidthDp,screenWidthDp,screenHeightDp,
-        orientation==Configuration.ORIENTATION_LANDSCAPE)
+    private fun Configuration.format():BoardFormat{
+        if(Build.VERSION.SDK_INT>=30){
+            val current=windowManager.currentWindowMetrics
+            val bounds=current.bounds
+            val scale=if(Build.VERSION.SDK_INT>=34)current.density else resources.displayMetrics.density
+            // Keep the same lane budget as screenWidthDp/screenHeightDp. For our
+            // target SDK, Android 15+ counts the bars. Never include a transient IME.
+            val bars=if(Build.VERSION.SDK_INT>=35)android.graphics.Insets.NONE else
+                current.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            BoardFormat.window(bounds.width(),bounds.height(),scale,bars.left+bars.right,bars.top+bars.bottom,
+                compactWideScreen(bounds.width(),bounds.height(),scale))
+                ?.let{return it}
+        }
+        return BoardFormat(smallestScreenWidthDp,screenWidthDp,screenHeightDp,
+            orientation==Configuration.ORIENTATION_LANDSCAPE)
+    }
     private fun needsRecreation(config:Configuration, next:BoardFormat=config.format()):Boolean{
         return palette.light!=isLight(config) || boardFormat.tablet!=next.tablet ||
             boardFormat.horizontal!=next.horizontal || boardFormat.lanes!=next.lanes
     }
     private fun updateOrientation(format:BoardFormat){
+        var wideDisplay = false
         val displayShortDp = if(Build.VERSION.SDK_INT>=30 && !format.tablet){
-            val bounds=windowManager.maximumWindowMetrics.bounds
-            (minOf(bounds.width(),bounds.height())/resources.displayMetrics.density).toInt()
+            val display=windowManager.maximumWindowMetrics
+            val bounds=display.bounds
+            val scale=if(Build.VERSION.SDK_INT>=34)display.density else resources.displayMetrics.density
+            wideDisplay=compactWideScreen(bounds.width(),bounds.height(),scale)
+            (minOf(bounds.width(),bounds.height())/scale).toInt()
         } else 0
-        val orientation=if(format.allowRotation(displayShortDp,isInMultiWindowMode))
+        val orientation=if(wideDisplay || format.allowRotation(displayShortDp,isInMultiWindowMode))
             ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if(requestedOrientation!=orientation)requestedOrientation=orientation
     }
@@ -299,6 +379,7 @@ class HomeActivity:Activity(){
         if(needsRecreation(resources.configuration))recreate()
     }
     override fun onConfigurationChanged(newConfig:Configuration){
+        homePreview?.dismiss()
         super.onConfigurationChanged(newConfig)
         applyPendingConfiguration()
     }
@@ -310,7 +391,7 @@ class HomeActivity:Activity(){
         val next=config.format()
         updateOrientation(next)
         if(needsRecreation(config,next) && hasWindowFocus() && !board.editing && !pages.apps.multi &&
-            (dialogPage==null || settingsScroll()!=null)){
+            (dialogPage==null || dialogPage is SettingsHub || dialogPage?.tag is SettingsSection)){
             recreate()
         }
     }
@@ -318,14 +399,27 @@ class HomeActivity:Activity(){
         ui.removeCallbacks(refreshConfiguration)
         ui.post(refreshConfiguration)
     }
-    private fun settingsScroll()=dialogPage?.findViewWithTag<ScrollView>("settingsScroll")
     // Retain data across configuration changes, never old views or activities.
+    private fun settingsPosition():SettingsPosition?{
+        val page=dialogPage?:return null
+        if(page is SettingsHub)return page.position()
+        val active=page.settingPage()?:return null
+        val path=mutableListOf(active)
+        for(parent in parents.descendingIterator()){
+            if(parent is SettingsHub){
+                val hub=parent.position()
+                return hub.copy(pages=hub.pages+path.asReversed())
+            }
+            path.add(parent.settingPage()?:break)
+        }
+        return SettingsPosition("",0,path.asReversed())
+    }
     private data class Position(val board:Board.Session, val cubes:Map<String,StackCube>,
-                                val drawer:AppsPane.Position?, val settingsY:Int?, val settingsPage:String?,
+                                val drawer:AppsPane.Position?, val settings:SettingsPosition?,
                                 val trial:NavigationTrial?)
     override fun onRetainNonConfigurationInstance():Any =
         Position(board.session(),stackCubes.toMap(),if(pages.drawer)pages.apps.position() else null,
-            settingsScroll()?.scrollY, dialogPage?.tag as? String, navigationTrial)
+            settingsPosition(),navigationTrial)
 
     override fun onCreate(state:Bundle?){
         introduceHome = state == null && !prefs.contains("deviceOnlyV2") && !prefs.contains("layout") &&
@@ -344,6 +438,8 @@ class HomeActivity:Activity(){
         val position=lastNonConfigurationInstance as? Position
         // Android may recreate Home after reclaiming its process behind another app.
         wasAway=position==null && intent.hasCategory(Intent.CATEGORY_HOME)
+        initialEntry=wasAway
+        if(wasAway)gestureEntry=HomeGesture.take(this,intent,null,cold=true)
         // Preserve the previous master animation choice when splitting the switches.
         if(!prefs.contains("launchFlip")){
             val wasEnabled=prefs.getBoolean("live",true)
@@ -364,8 +460,11 @@ class HomeActivity:Activity(){
         }
         root.setBackgroundColor(palette.background)
         window.setBackgroundDrawable(ColorDrawable(palette.background))
-        window.statusBarColor=palette.background
-        window.navigationBarColor=palette.background
+        // In edge-to-edge mode the opaque root already fills both insets.
+        // Let it draw a continuous canvas instead of flashing two white strips.
+        val barColor=if(Build.VERSION.SDK_INT>=30 && palette.light)Color.TRANSPARENT else palette.background
+        window.statusBarColor=barColor
+        window.navigationBarColor=barColor
         if(Build.VERSION.SDK_INT>=29){
             window.isStatusBarContrastEnforced=false
             window.isNavigationBarContrastEnforced=false
@@ -396,6 +495,7 @@ class HomeActivity:Activity(){
         board.rules=TileRules(catalog::pinKey)
         board.canGroup=catalog::canGroup
         board.face={tile->when{
+            tile.workspace!=null->StageFace(this,tile)
             tile.id.startsWith("widget:")->widgets.view(tile)
             tile.folder->FolderFace(this,tile)
             tile.stack->StackFace(this,tile)
@@ -403,6 +503,7 @@ class HomeActivity:Activity(){
         }}
         board.onOpen={tile,holder->
             when{
+                tile.workspace!=null->windowLaunch.start(tile.id, split=true)
                 tile.folder->board.openFolder(tile)
                 tile.stack->open(((holder as ViewGroup).getChildAt(0) as StackFace).key,fromTile=true)
                 else->open(tile.id,fromTile=true)
@@ -442,13 +543,7 @@ class HomeActivity:Activity(){
         else board.restoreOffset(prefs.getInt(boardFormat.layout.offsetKey,0))
         if(position!=null){
             position.drawer?.let{pages.go(true,false);pages.apps.restore(it)}
-            position.settingsY?.let {
-                settings(if(position.settingsPage in listOf("appearance","languages"))0 else it)
-                when(position.settingsPage){
-                    "appearance"->appearanceSettings(it)
-                    "languages"->languageSettings(it)
-                }
-            }
+            position.settings?.let{settings(it)}
             position.trial?.attach(this)
         }
         runCatching{getSystemService(LauncherApps::class.java)?.registerCallback(changes,ui)}
@@ -484,6 +579,7 @@ class HomeActivity:Activity(){
         items.forEach{
             val row=JSONArray().put(it.id).put(it.size).put(it.x).put(it.y)
             if(it.folder||it.stack)row.put(JSONArray(it.members)).put(it.title)
+            it.workspace?.let { preset -> row.put(StagePins.encode(preset)).put(it.title) }
             arr.put(row)
         }
         return arr.toString()
@@ -507,6 +603,10 @@ class HomeActivity:Activity(){
         (0 until arr.length()).mapNotNull{i->
             val row=arr.optJSONArray(i)?:return@mapNotNull null
             val t=Tile(row.optString(0),row.optString(1,"m"),row.optInt(2,-1),row.optInt(3,-1))
+            if(t.id.startsWith("workspace:")){
+                val preset=StagePins.decode(row.optJSONArray(4))?:return@mapNotNull null
+                return@mapNotNull t.copy(title=row.optString(5),workspace=preset)
+            }
             if(!t.folder&&!t.stack)t else{
                 val members=row.optJSONArray(4)?:return@mapNotNull null
                 TileGrid.group(t.id,row.optString(5),(0 until members.length()).map{members.optString(it)},t,legacy=true)
@@ -515,6 +615,7 @@ class HomeActivity:Activity(){
     }.getOrNull()
     internal fun reset(){
         val edit=prefs.edit()
+        StagePins.clearPending(prefs)
         for(layout in BoardLayout.entries)edit.remove(layout.key).remove(layout.offsetKey)
         edit.apply()
         val list=initialTiles()
@@ -522,8 +623,10 @@ class HomeActivity:Activity(){
         home();board.top()
     }
     internal fun updateWall(){
-        val bitmap=if(prefs.getBoolean("showWall",true))pictures.get(prefs.getString("wall","").orEmpty()) else null
-        renderWallpaper(bitmap, savedWallpaperPosition())
+        val name=prefs.getString("wall","").orEmpty()
+        val bitmap=if(prefs.getBoolean("showWall",true))pictures.get(name) else null
+        if(name=="localWall" && bitmap!=null)SavedWallpaper.remember(bitmap)
+        renderWallpaper(bitmap, prefs.savedWallpaperPosition())
         widgets.refreshTheme()
         board.accent=accent;pages.apps.update()
     }
@@ -545,10 +648,10 @@ class HomeActivity:Activity(){
     private fun faces()=contentViews().mapNotNull{if(it is StackFace)it.current else it as? TileFace}+
         board.folder?.faces().orEmpty()
     internal fun invalidateFaces(){
-        (dialogPage as? MetroPanel)?.status?.invoke()
+        (pageContent as? MetroPanel)?.status?.invoke()
         (dialogPage as? TileEditor)?.updateData()
         for(f in faces())f.refreshNotice()
-        for(f in contentViews())if(f is FolderFace||f is StackFace)f.invalidate()
+        for(f in contentViews())if(f is FolderFace||f is StackFace||f is StageFace)f.invalidate()
     }
     // Limit notification text to the unlocked foreground and eligible tile packages.
     // Closed folders carry only a count. A cube may expose any of its app faces.
@@ -560,6 +663,8 @@ class HomeActivity:Activity(){
             faces().forEach { it.clearPreview() }
             return
         }
+        // Enabling text previews schedules another read of active notifications.
+        if(pendingFeed)return
         val ids = if (folder?.page != null) folder.group.members else board.tiles.filter { it.canPreview }.flatMap {
             if (it.stack) it.members else listOf(it.id)
         }
@@ -572,10 +677,12 @@ class HomeActivity:Activity(){
         LiveFeed.showPreviewsFor(targets)
     }
     internal fun updateNotificationStatus(){
-        notificationPrompt?.let { updateNotificationPrompt(it) }
+        (pageContent as? MetroPanel)?.takeIf{it.tag==SettingsSection.LISTENER}?.status?.invoke()
         val page=dialogPage?:return
         page.findViewWithTag<TextView>("listenerStatus")?.text=listenerStatus()
-        page.findViewWithTag<TextView>("previewStatus")?.text=previewStatus()
+        val preview=previewStatus()
+        page.findViewWithTag<TextView>("previewStatus")?.text=preview
+        (page as? SettingsHub)?.detail?.findViewWithTag<TextView>("previewStatus")?.text=preview
     }
     internal fun weatherChanged() {
         faces().filter { it.key == "weather" }.forEach { it.invalidate() }
@@ -600,10 +707,23 @@ class HomeActivity:Activity(){
         v.requestFocus()
         refreshVisiblePage()
         syncPreviewTargets()
-        if(animate)animatePage(v,back)
+        if(animate){
+            if(v is SettingsHub){
+                animatePage(v.menu,back)
+                v.detail?.let{animatePage(it,back)}
+            }else animatePage(v,back)
+        }
+    }
+    internal fun openSetting(section:SettingsSection,nested:Boolean=false){
+        val hub=dialogPage as? SettingsHub
+        if(hub!=null)hub.select(section,nested) else showPage(section.create(this,embedded=false))
+    }
+    internal fun refreshSettingsMenu(){
+        (dialogPage as? SettingsHub)?.menu?.refresh?.invoke()
     }
     internal fun refreshVisiblePage(){
-        (dialogPage as? MetroPanel)?.refresh?.invoke()
+        refreshSettingsMenu()
+        (pageContent as? MetroPanel)?.refresh?.invoke()
         (dialogPage as? TileEditor)?.returned()
     }
     internal fun closePage(){
@@ -622,6 +742,7 @@ class HomeActivity:Activity(){
         applyPendingConfiguration()
     }
     internal fun showPage(v:View,animate:Boolean=true){
+        board.resetFooter()
         hideKeyboard()
         dialogPage?.let {
             if(it===v)return
@@ -639,19 +760,25 @@ class HomeActivity:Activity(){
         // The trial prompt is separate: testing the Home swipe must not cancel it.
         gestureDialogs.toList().asReversed().forEach { it.dismiss() }
         // HOME is also delivered when another app hands the user back to us.
-        dismissPages();board.closeFolder();board.finishEdit();pages.go(false,false)
+        dismissPages();board.dismissPreview();board.closeFolder();board.finishEdit();pages.go(false,false)
     }
     internal fun pin(id:String,size:String="m"){
         dismissPages();pages.go(false,false);board.pin(id,size)
     }
     internal fun external(intent:Intent):Boolean=runCatching{
         startActivity(intent)
+        launchedFromHome()
         true
     }.getOrElse{toast(tr("该设备没有提供此入口"));false}
 
     internal fun open(id:String,fromTile:Boolean=false){
         if(!active||isFinishing||isDestroyed||tileMotion.leaving)return
         tileMotion.finish()
+        if (fromTile && FloatingWindowService.activeApp != null && FloatingWindowService.expandForTile(windowApp(id))) {
+            launchedFromHome()
+            pages.apps.recordLaunch(id)
+            return
+        }
         when(id){
             "theme"->{settings();return}
             "note"->{memo(false);return}
@@ -666,16 +793,26 @@ class HomeActivity:Activity(){
                 }
             }
         }
-        if(fromTile)playTiles(id){launch(id)} else launch(id)
+        if(fromTile)playTiles(id){
+            val started=launch(id)
+            if(started)returnTile=id
+            started
+        } else launch(id)
     }
 
     private fun launch(id:String):Boolean {
         if(!active||isFinishing||isDestroyed)return false
+        // Recents can deliver the tap to Home while it still owns focus. A
+        // launch then can succeed and immediately be covered by Home again.
+        if(awaitingReturnFocus && !hasWindowFocus() && !isInMultiWindowMode){
+            tileMotion.whenFocused { launch(id) }
+            return true
+        }
         // Only a completed Metro flip requests a cut. Direct launches retain system motion.
         val flags=if(tileMotion.dispatched)Intent.FLAG_ACTIVITY_NO_ANIMATION else 0
         if(id=="settings")return external(Intent(Settings.ACTION_SETTINGS).addFlags(flags))
         if(id=="battery")return external(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(flags))
-        if(catalog.launch(id,flags)){pages.apps.recordLaunch(id);return true}
+        if(catalog.launch(id,flags)){launchedFromHome();pages.apps.recordLaunch(id);return true}
         if(AppInstance.secondary(id))toast(tr("分身不可用，请检查系统的应用分身设置"))
         else if(id in assignable)bind(id,true)
         else if(board.tiles.none{it.id==id})toast(tr("应用已不可用，请编辑磁贴移除或更换"))
@@ -683,6 +820,21 @@ class HomeActivity:Activity(){
         return false
     }
 
+    internal fun openWorkspace(id:String, intent:Intent) {
+        playTiles(id) {
+            // Some task switches still shrink HOME over a white wallpaper
+            // despite NO_ANIMATION. Keep its last frame still under the board.
+            val started = FloatingWindowService.dismiss(intent) || runCatching {
+                val options=android.app.ActivityOptions.makeCustomAnimation(this,
+                    if(reducedMotion()) 0 else R.anim.workspace_enter,
+                    if(reducedMotion()) 0 else R.anim.workspace_hold)
+                startActivity(intent, options.toBundle())
+                true
+            }.getOrElse { toast(tr("该设备没有提供此入口")); false }
+            if(started)launchedFromHome()
+            started
+        }
+    }
     private fun playTiles(tapped:String?=null,launch:(()->Boolean)?=null){
         val key=if(launch==null)"returnFlip" else "launchFlip"
         if(board.editing||pages.drawer||!tilesVisible||board.folder?.editing==true||
@@ -695,11 +847,33 @@ class HomeActivity:Activity(){
         else tileMotion.play(board.motionTiles(),board.motionFooter(),tapped,launch)
     }
     override fun dispatchTouchEvent(event:MotionEvent):Boolean {
-        if(tileMotion.leaving)return true
-        touching=event.actionMasked!=MotionEvent.ACTION_CANCEL && event.actionMasked!=MotionEvent.ACTION_UP
-        // Commit hit rectangles before the first tap, swipe or long press on return.
-        if(event.actionMasked==MotionEvent.ACTION_DOWN)tileMotion.finish()
-        return super.dispatchTouchEvent(event)
+        val action=event.actionMasked
+        if(action==MotionEvent.ACTION_DOWN){
+            homePreview?.dismiss()
+            if(tileMotion.leaving && (!active || !tileMotion.acceptsDown(event.downTime)))return true
+            ui.removeCallbacks(releaseTouch)
+            touching=true
+            // Restore hit rectangles and pass this same DOWN to the real child.
+            val returning=tileMotion.running && !tileMotion.leaving
+            tileMotion.finish()
+            alignReturnTouch=returning && dialogPage==null && !pages.drawer && !isInMultiWindowMode &&
+                event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) && board.returnTouchMissedTile(event)
+        }else if(tileMotion.leaving)return true
+        // Keep the whole gesture in the settled grid's coordinates. Dispatch
+        // through the usual tap, long-press and scroll handlers exactly once.
+        val handled=if(!alignReturnTouch)super.dispatchTouchEvent(event) else {
+            val aligned=MotionEvent.obtain(event)
+            try {
+                aligned.setLocation(event.rawX,event.rawY)
+                super.dispatchTouchEvent(aligned)
+            } finally { aligned.recycle() }
+        }
+        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)alignReturnTouch=false
+        if(action==MotionEvent.ACTION_UP && pages.drawer){
+            ui.postDelayed(releaseTouch,ViewConfiguration.getPressedStateDuration().toLong())
+        }else if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL ||
+            (action==MotionEvent.ACTION_DOWN && !handled))releaseTouch.run()
+        return handled
     }
     override fun onEnterAnimationComplete(){
         super.onEnterAnimationComplete()
@@ -707,20 +881,53 @@ class HomeActivity:Activity(){
     }
     override fun onWindowFocusChanged(focus:Boolean){
         super.onWindowFocusChanged(focus)
+        homePreview?.dismiss()
+        if(focus){
+            awaitingReturnFocus=false
+            if(gestureReturn.active)tileMotion.entered()
+            gestureReturn.complete()
+        }
         if(focus && (statusBarHidden || managedNavigation))applySystemBars()
         tileMotion.focusChanged(focus)
-        if(focus){applyPendingConfiguration(); updateNavigationVisibility(); (dialogPage as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
+        if(focus){applyPendingConfiguration(); updateNavigationVisibility(); (pageContent as? MetroPanel)?.status?.invoke(); (dialogPage as? TileEditor)?.updateData()}
+        if(focus && active){
+            // On large screens HOME can stay resumed beside a separate workspace.
+            StagePins.applyPending(prefs, board)
+            windowLaunch.onFocus()
+        }
         if(active)syncPreviewTargets()
     }
     override fun onStart(){
         super.onStart()
         LiveFeed.onUpdate={invalidateFaces();updateNotificationStatus()}
+        LiveFeed.onUnlock=::syncPreviewTargets
         widgets.listen(true)
     }
     override fun onResume(){
         super.onResume()
+        returnTile=null
+        ui.removeCallbacks(endHomePause)
+        if(gestureReturn.resumeDuplicate())return
+        endHomePause.run()
+        val gesture=gestureEntry
+        gestureEntry=null
+        if(gesture!=null && !hasWindowFocus()){
+            gestureReturn.begin()
+            if(gesture==HomeGesture.Return.PREVIEW && LocalBridge.homeReturnActive){
+                val preview=homePreview ?: HomePreview(this,root,tileMotion::entered).also { homePreview=it }
+                preview.show()
+            }
+        }
+        MetroActivation.resume(this)
+        StagePins.applyPending(prefs, board)
         LanguagePacks.checkForUpdate(this)
-        active=true;tileMotion.finish(keepHidden=wasAway);syncPreviewTargets();LiveFeed.resume(this);refreshStatus()
+        active=true
+        awaitingReturnFocus=wasAway && !hasWindowFocus()
+        tileMotion.finish(keepHidden=wasAway)
+        pendingFeed=wasAway && board.isLaidOut && LiveFeed.connected
+        if(!pendingFeed)syncPreviewTargets()
+        LiveFeed.resume(this,deferSnapshot=pendingFeed)
+        refreshStatus()
         applyPendingConfiguration()
         weather.resume()
         if (dialogPage == null && !pages.drawer && !board.editing) weather.refreshIfDue()
@@ -733,8 +940,10 @@ class HomeActivity:Activity(){
         refreshGestureStatus()
         if(SystemClock.elapsedRealtime()-lastScan>60000)scan.run()
         deviceData.resume();album.resume();ui.postDelayed(timer,1000)
-        if(wasAway){
-            wasAway=false
+        val animateEntry=tileEntry.consume(wasAway) || initialEntry || gesture!=null
+        wasAway=false
+        initialEntry=false
+        if(animateEntry){
             if(board.isLaidOut)revealHome(true) else board.addOnLayoutChangeListener(object:View.OnLayoutChangeListener{
                 override fun onLayoutChange(v:View,l:Int,t:Int,r:Int,b:Int,ol:Int,ot:Int,or:Int,ob:Int){
                     v.removeOnLayoutChangeListener(this)
@@ -742,43 +951,74 @@ class HomeActivity:Activity(){
                 }
             })
         }else revealHome(false)
+        if(pendingFeed && !tileMotion.running)applyTileUpdates()
     }
     private fun revealHome(animate:Boolean){
         // Set the first return pose before showing the container, in the same draw.
-        if(animate)playTiles()
+        if(animate){
+            playTiles()
+            if(gestureReturn.active)tileMotion.waitForGesture()
+        }
         contentLayer.alpha=1f
     }
     override fun onPause(){
+        // ColorOS delivers the second HOME as one synchronous pause / new
+        // intent / resume. A real departure is cleaned up on the next UI turn.
+        if(gestureReturn.pause())ui.post(endHomePause) else pauseHome()
+        super.onPause()
+    }
+    private fun pauseHome(){
+        homePreview?.dismiss()
+        pendingFeed=false
+        pendingStatus=null
         LiveFeed.pause()
         MetroGestures.onStatusChanged = null
+        ui.removeCallbacks(releaseTouch)
         touching=false
+        alignReturnTouch=false
         pages.appMenu?.close(false)
         ui.removeCallbacks(refreshHome)
         // HOME activities can be recreated without saved instance state after process death.
         val offsetKey=boardFormat.layout.offsetKey
         if(board.isLaidOut && !board.editing && board.restingOffset != prefs.getInt(offsetKey,0))
             prefs.edit().putInt(offsetKey,board.restingOffset).apply()
+        tileEntry.paused(SystemClock.uptimeMillis(),tileMotion.dispatched)
         if(tileMotion.dispatched)wasAway=true
         tileMotion.paused()
-        active=false;weather.pause();syncPreviewTargets();deviceData.pause();album.pause();ui.removeCallbacks(timer);super.onPause()
+        active=false;weather.pause();syncPreviewTargets();deviceData.pause();album.pause();ui.removeCallbacks(timer)
     }
     override fun onStop(){
-        // A real departure, not a focus change from a dialog or another Home press.
+        endHomePause.run()
+        gestureReturn.complete()
+        homePreview?.dismiss()
+        // An overview round trip still needs fresh data and focus checks.
+        // TileWave.Entry decides independently whether to animate.
         wasAway=getSystemService(PowerManager::class.java)?.isInteractive==true
         // Restore the tiles behind the background-only exit frame until revealHome.
         tileMotion.finish(keepHidden=tileMotion.dispatched)
-        LiveFeed.onUpdate=null;widgets.listen(false);super.onStop()
+        LiveFeed.onUpdate=null;LiveFeed.onUnlock=null;widgets.listen(false);super.onStop()
     }
     override fun onDestroy(){
-        notificationPrompt?.dismiss()
+        homePreview?.dismiss()
+        windowLaunch.cancel()
         navigationTrial?.detach(isChangingConfigurations)
         gestureDialogs.toList().forEach { it.dismiss() }
         runCatching{getSystemService(LauncherApps::class.java)?.unregisterCallback(changes)}
-        pendingFaces=false;tileMotion.finish()
+        pendingCatalog=null;pendingStatus=null;tileMotion.finish()
         weather.close();deviceData.close();album.close();io.shutdownNow();ui.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);tileMotion.finish(keepHidden=wasAway);home()}
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        val isHome=intent.action==Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
+        if(gestureReturn.duplicate(isHome && !hasWindowFocus() && !wasAway && !tileMotion.leaving)){
+            setIntent(intent)
+            return
+        }
+        endHomePause.run()
+        gestureEntry=if(wasAway)HomeGesture.take(this,intent,returnTile) else null
+        windowLaunch.cancel();setIntent(intent);tileMotion.finish(keepHidden=wasAway);home()
+    }
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed(){
         if(tileMotion.leaving){tileMotion.finish();return}
@@ -787,12 +1027,15 @@ class HomeActivity:Activity(){
             pages.appMenu!=null->pages.appMenu?.close()
             dialogPage is FolderPage->(dialogPage as FolderPage).panel.back()
             dialogPage is TileEditor->(dialogPage as TileEditor).back()
+            (dialogPage as? SettingsHub)?.menu?.consumeBack?.invoke()==true->Unit
             (dialogPage as? MetroPanel)?.consumeBack?.invoke()==true->Unit
-            dialogPage is IconGallery->(dialogPage as IconGallery).back()
+            pageContent is IconGallery->(pageContent as IconGallery).back()
             dialogPage!=null->closePage()
+            board.dismissPreview()->Unit
             board.editing->board.finishEdit()
             pages.drawer->{if(!pages.apps.clearSearch())pages.go(false)}
             board.folder!=null->board.folder?.back()
+            board.dismissFooter()->Unit
             board.offset>0->board.top()
             else->{
                 val homeIntent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -813,11 +1056,13 @@ class HomeActivity:Activity(){
             pages.apps.applyOptions()
             if(!granted)toast(tr("联系人搜索未开启"))
         }
-        (dialogPage as? MetroPanel)?.status?.invoke()
+        (pageContent as? MetroPanel)?.permissionResult?.invoke(requestCode)
+        (pageContent as? MetroPanel)?.status?.invoke()
     }
     override fun onActivityResult(request:Int,result:Int,data:Intent?){
         super.onActivityResult(request,result,data)
         when(request){
+            WindowLaunch.OVERLAY -> windowLaunch.overlayResult()
             PICK_LANGUAGE->if(result==RESULT_OK)data?.data?.let(::importLanguagePack)
             REQUEST_DEFAULT_HOME -> if (result != RESULT_OK && !homeStatus().selected)
                 toast(tr("可在系统的「默认应用」中选择桌面"))

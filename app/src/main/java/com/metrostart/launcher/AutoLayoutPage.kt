@@ -188,6 +188,7 @@ private class LayoutPreview(
     }
 
     private fun makeFace(t: Tile): View = when {
+        t.workspace != null -> StageFace(home, t)
         t.folder -> FolderFace(home, t)
         t.stack -> {
             val id = home.stackCubes[t.id]?.takeIf { it.layout == t.members }?.front ?: t.members.first()

@@ -23,13 +23,18 @@ internal class AppIconView(private val home: HomeActivity, private val side: Int
 
     private fun bindInk(icon: Drawable?, original: Boolean = false) {
         ink = icon
-        val inset = if (original) 0 else home.dp(4)
+        val base = when {
+            original -> side.toFloat()
+            icon is AppSourceIcon -> side * .66f
+            else -> (side - 2 * home.dp(4)).toFloat()
+        }
+        val inset = ((side - icon.scaledIconSide(base,side * .96f)) / 2).roundToInt()
         icon?.setBounds(inset, inset, side - inset, side - inset)
         invalidate()
     }
 
     fun bindApp(app: AppEntry, mode: Int, faceId: String) {
-        if (mode == 2) return bind(home.catalog.originalIcon(app), original = true)
+        if (mode == 2) return bind(home.catalog.sourceIcon(app,percent=100), original = true)
         if (mode == 1) return bindFace(faceId)
         val choice = home.catalog.iconChoice(app)
         val ownBackground = IconLibrary.drawerBackground(home.prefs.getString("face.$faceId.bg", null))
@@ -72,7 +77,9 @@ internal class AppIconView(private val home: HomeActivity, private val side: Int
         bindBackground(id, style)
         ink = if (!style.showIcon) null else home.catalog.styledIcon(id, style)?.apply {
             if (style.darkIcon) mutate().colorFilter = darkIconFilter
-            val extent = if (style.fill) side else (side * .66f * style.scale / 100f).roundToInt()
+            val base = if (this is AppSourceIcon) IconLibrary.SMALL_FRACTION else .66f
+            val extent = if (style.fill) side else
+                (scaledIconSide(side * base, side * .96f, style.scale != 100) * style.scale / 100f).roundToInt()
             val x = ((side - extent) * .5f + side * style.dx / 100f).roundToInt()
             val y = ((side - extent) * .5f + side * style.dy / 100f).roundToInt()
             setBounds(x, y, x + extent, y + extent)

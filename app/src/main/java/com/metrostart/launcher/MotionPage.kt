@@ -1,6 +1,7 @@
 package com.metrostart.launcher
 
 import android.animation.ValueAnimator
+import android.content.Context
 import android.graphics.Camera
 import android.graphics.Rect
 import android.os.Build
@@ -17,7 +18,7 @@ import android.widget.LinearLayout
 internal fun HomeActivity.reducedMotion(): Boolean =
     !ValueAnimator.areAnimatorsEnabled() || prefs.getBoolean("reduceMotion", false)
 
-private fun HomeActivity.systemMotionScale(): Float {
+private fun Context.systemMotionScale(): Float {
     if (!ValueAnimator.areAnimatorsEnabled()) return 0f
     return if (Build.VERSION.SDK_INT >= 33) ValueAnimator.getDurationScale() else runCatching {
         Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -25,11 +26,12 @@ private fun HomeActivity.systemMotionScale(): Float {
 }
 
 /** Read once at transition start, not on each animation frame. */
-private class MotionTempo(home: HomeActivity, key: String? = null) {
-    private val scale = home.systemMotionScale()
-    private val sync = home.prefs.getBoolean("syncMotion", true)
-    private val global = home.prefs.getInt("motionSpeed", 100)
-    private val local = if (key == null) 100 else home.prefs.getInt(key, 100)
+internal class MotionTempo(context: Context, key: String? = null) {
+    private val prefs = if (context is HomeActivity) context.prefs else context.getSharedPreferences("metro.v1", Context.MODE_PRIVATE)
+    private val scale = context.systemMotionScale()
+    private val sync = prefs.getBoolean("syncMotion", true)
+    private val global = prefs.getInt("motionSpeed", 100)
+    private val local = if (key == null) 100 else prefs.getInt(key, 100)
 
     fun duration(ms: Long, valueAnimator: Boolean) =
         TileWave.duration(ms, scale, sync, global, local, valueAnimator)

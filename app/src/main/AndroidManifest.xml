@@ -1,6 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.metrostart.launcher" android:versionCode="84" android:versionName="0.3.77">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.metrostart.launcher" android:versionCode="175" android:versionName="0.3.168">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Explicit selection followed by the system's own uninstall confirmation. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -11,11 +13,16 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
-    <!-- Optional Shizuku for HOME selection. Only Xiaomi navigation uses WRITE_SECURE_SETTINGS. -->
+    <!-- Optional Shizuku for HOME selection and app windows. Only Xiaomi navigation uses WRITE_SECURE_SETTINGS. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Only while the user keeps a floating app on screen. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <queries>
+        <intent><action android:name="android.settings.APPLICATION_DEVELOPMENT_SETTINGS"/></intent>
         <intent><action android:name="android.settings.HOME_SETTINGS"/></intent>
         <intent><action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS"/></intent>
         <intent><action android:name="android.settings.SECURITY_SETTINGS"/></intent>
@@ -42,6 +49,9 @@
     </queries>
     <application android:name=".MetroApp" android:label="Metro Launcher" android:icon="@mipmap/ic_launcher" android:theme="@style/Metro" android:allowBackup="false" android:supportsRtl="false" android:usesCleartextTraffic="false" android:resizeableActivity="true" android:enableOnBackInvokedCallback="false">
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+        <provider android:name=".LocalBridgeProvider" android:authorities="com.metrostart.launcher.local"
+            android:exported="true" android:multiprocess="false" android:permission="android.permission.DUMP"/>
+        <receiver android:name=".PairingReply" android:exported="false"/>
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="com.metrostart.launcher.shizuku" android:exported="true"
             android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
@@ -56,6 +66,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".SplitActivity" android:exported="false" android:excludeFromRecents="false" android:launchMode="singleTask"
+            android:autoRemoveFromRecents="false" android:alwaysRetainTaskState="true" android:enableOnBackInvokedCallback="true"
+            android:taskAffinity="com.metrostart.launcher.windows" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|density|fontScale|keyboard|keyboardHidden|uiMode"/>
+        <service android:name=".FloatingWindowService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Display and control one user-opened floating app until its window is closed"/>
+        </service>
         <service android:name=".MetroGestures" android:label="Metro 手势" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>

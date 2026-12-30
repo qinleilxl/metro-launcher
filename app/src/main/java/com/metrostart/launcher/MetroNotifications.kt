@@ -23,6 +23,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.util.concurrent.Executors
 
 object LiveFeed {
     // Listener callbacks and UI consumers share the application's main looper.
@@ -35,8 +36,13 @@ object LiveFeed {
     private const val LISTENERS = "enabled_notification_listeners"
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) cancelBind()
-            else if (!connected) retryNow()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                cancelBind()
+                showPreviewsFor(emptySet())
+            } else if (canRecover(context)) {
+                onUnlock?.invoke()
+                retryNow()
+            }
         }
     }
     private val accessChanges = object : ContentObserver(main) {
@@ -48,9 +54,11 @@ object LiveFeed {
         }
     }
     var onUpdate: (() -> Unit)? = null
+    internal var onUnlock: (() -> Unit)? = null
     internal var connection: MetroNotifications? = null
         private set
     val connected get() = connection != null
+    internal val ready get() = connection?.snapshotReady == true
     internal var previewPackages: Set<String> = emptySet()
         private set
 
@@ -97,14 +105,14 @@ object LiveFeed {
                 if (granted == false) cancelBind()
                 // A transient permission lookup failure is not a framework
                 // disconnect. Drop all data, but keep the live binding usable.
-                connection?.suspendData()
+                connection?.suspendData(retryAccess = granted == null)
             } else main.post { enabled(context.applicationContext) }
         }
         return granted == true
     }
 
     /** Observe unlocks and grant changes only while Home is resumed. */
-    fun resume(context: Context) {
+    fun resume(context: Context, deferSnapshot: Boolean = false) {
         val app = context.applicationContext
         if (foregroundApp == null) {
             foregroundApp = app
@@ -117,7 +125,9 @@ object LiveFeed {
             runCatching { app.contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor(LISTENERS), false, accessChanges) }
         }
-        retryNow()
+        // Always observe grant changes and clear revoked data immediately.
+        // An existing connection keeps receiving events during the return wave.
+        if (deferSnapshot && connected) enabled(app) else retryNow()
     }
 
     fun pause() {
@@ -136,6 +146,46 @@ object LiveFeed {
         else if (access(app) != false) scheduleBind()
     }
 
+    private fun canRecover(app: Context) = foregroundApp != null &&
+        app.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+        app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+
+    // The system can miss both a notification callback and the disconnect.
+    // Only check quiet listeners while the unlocked desktop is idle.
+    internal fun checkConnection() {
+        val app = foregroundApp ?: return
+        if (pendingBind != null || !canRecover(app)) return
+        val source = connection
+        if (source != null) source.checkSnapshot()
+        else if (access(app) != false) scheduleBind()
+    }
+
+    internal fun recover(source: MetroNotifications) {
+        val app = foregroundApp ?: return
+        if (source !== connection || !canRecover(app) || !enabled(app)) return
+        requestBinding(app, source)
+    }
+
+    private fun requestBinding(app: Context, stalled: MetroNotifications? = null) {
+        val now = SystemClock.elapsedRealtime()
+        val component = ComponentName(app, MetroNotifications::class.java)
+        // Repeating requestRebind alone can be a no-op when Android still
+        // considers the listener bound. Older releases require a live token.
+        val reset = (Build.VERSION.SDK_INT >= 34 || stalled != null) &&
+            bindRetry.beginReset(now, failedReads = stalled != null)
+        if (stalled != null && !reset) return
+        bindRetry.requested(now)
+        // Pair unbind and rebind in the same turn, even if Home pauses next.
+        if (reset) {
+            val unbound = runCatching {
+                if (Build.VERSION.SDK_INT >= 34) NotificationListenerService.requestUnbind(component)
+                else stalled?.requestUnbind()
+            }.isSuccess
+            if (unbound) stalled?.disconnect(reconnect = true)
+        }
+        runCatching { NotificationListenerService.requestRebind(component) }
+    }
+
     private fun cancelBind() {
         pendingBind?.let { main.removeCallbacks(it) }
         pendingBind = null
@@ -147,14 +197,11 @@ object LiveFeed {
         val delay = bindRetry.delayMs(SystemClock.elapsedRealtime()) ?: return
         val task = Runnable {
             pendingBind = null
-            if (foregroundApp == null || connected ||
-                app.getSystemService(PowerManager::class.java)?.isInteractive != true ||
-                app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return@Runnable
-            val granted = access(app)
-            if (granted == false) return@Runnable
-            bindRetry.requested(SystemClock.elapsedRealtime())
-            if (granted == true) runCatching {
-                NotificationListenerService.requestRebind(ComponentName(app, MetroNotifications::class.java))
+            if (connected || !canRecover(app)) return@Runnable
+            when (access(app)) {
+                false -> return@Runnable
+                true -> requestBinding(app)
+                null -> bindRetry.requested(SystemClock.elapsedRealtime())
             }
             scheduleBind()
         }
@@ -189,6 +236,13 @@ object LiveFeed {
 
 class MetroNotifications : NotificationListenerService() {
     private val handler = Handler(Looper.getMainLooper())
+    private val reader = Executors.newSingleThreadExecutor()
+    private val sync = NoticeSync()
+    internal val snapshotReady get() = sync.ready
+    private var generation = 0
+    private var reading = false
+    private var readAgain = false
+    private var refreshSessions = false
     private val component by lazy { ComponentName(this, MetroNotifications::class.java) }
     private val mediaManager by lazy { getSystemService(MediaSessionManager::class.java) }
     private var connected = false
@@ -242,6 +296,12 @@ class MetroNotifications : NotificationListenerService() {
         reload()
     }
 
+    internal fun checkSnapshot() {
+        if (!reading && !queued && sync.due(SystemClock.elapsedRealtime())) {
+            if (!observingMedia) refresh() else scheduleNotices()
+        }
+    }
+
     private fun reload() {
         if (!connected || !LiveFeed.enabled(this)) return
         if (!observingMedia) {
@@ -266,6 +326,7 @@ class MetroNotifications : NotificationListenerService() {
 
     override fun onDestroy() {
         disconnect(reconnect = true)
+        reader.shutdownNow()
         super.onDestroy()
     }
 
@@ -278,20 +339,30 @@ class MetroNotifications : NotificationListenerService() {
         LiveFeed.clear(this, reconnect)
     }
 
-    internal fun suspendData() {
+    internal fun suspendData(retryAccess: Boolean = false) {
+        generation++
+        reading = false
+        readAgain = false
+        refreshSessions = false
+        handler.removeCallbacks(retryNotices)
         handler.removeCallbacks(refreshNotices)
         handler.removeCallbacks(updateMedia)
         if (observingMedia) runCatching { mediaManager?.removeOnActiveSessionsChangedListener(sessionChanges) }
         observingMedia = false
         clearPlayers()
         noticePlayers = emptyMap()
-        val changed = players.isNotEmpty() || badges.isNotEmpty()
+        val changed = players.isNotEmpty() || badges.isNotEmpty() || sync.ready
+        sync.reset()
         players = emptyMap()
         badges = emptyMap()
         mediaQueued = false
         queued = false
         if (changed) LiveFeed.changed()
-        retrySnapshot()
+        if (retryAccess) retrySnapshot()
+        else {
+            handler.removeCallbacks(retry)
+            retryQueued = false
+        }
     }
 
     internal fun previewTargetsChanged() {
@@ -366,14 +437,64 @@ class MetroNotifications : NotificationListenerService() {
 
     private var queued = false
     private val refreshNotices = Runnable {
+        queued = false
         if (connected && LiveFeed.enabled(this)) readNotices(refreshPlayers = false)
+    }
+    private val retryNotices = Runnable {
+        if (connected && !queued && LiveFeed.enabled(this)) readNotices(refreshPlayers = true)
     }
 
     private fun readNotices(refreshPlayers: Boolean) {
         queued = false
+        handler.removeCallbacks(retryNotices)
+        refreshSessions = refreshSessions || refreshPlayers
+        if (reading) {
+            readAgain = true
+            return
+        }
+        reading = true
+        val request = generation
+        // The binder call can return a large parcel during a Home transition.
+        // Keep at most one read in flight. Only the main thread may publish it.
+        reader.execute {
+            val active = runCatching { activeNotifications }.getOrNull()
+            handler.post {
+                if (request != generation || !connected) return@post
+                reading = false
+                if (!LiveFeed.enabled(this)) return@post
+                val sessions = refreshSessions
+                refreshSessions = false
+                // Continuous progress updates must not starve publication.
+                val again = readAgain
+                readAgain = false
+                applyNotices(active, sessions)
+                if (again && request == generation) scheduleNotices()
+            }
+        }
+    }
+
+    private fun applyNotices(active: Array<out StatusBarNotification>?, refreshPlayers: Boolean) {
+        val ranked = active != null && active.isEmpty() &&
+            runCatching { currentRanking?.orderedKeys?.isNotEmpty() == true }.getOrDefault(false)
+        val wasReady = sync.ready
+        val result = sync.read(SystemClock.elapsedRealtime(), active?.size, ranked)
+        if (wasReady != sync.ready) LiveFeed.changed()
+        when (result) {
+            NoticeSync.Result.RETRY_SOON, NoticeSync.Result.RETRY_LATER -> {
+                handler.postDelayed(retryNotices, if (result == NoticeSync.Result.RETRY_SOON) 600L else 2500L)
+                return
+            }
+            NoticeSync.Result.RECONNECT -> {
+                if (badges.isNotEmpty()) {
+                    badges = emptyMap()
+                    LiveFeed.changed()
+                }
+                LiveFeed.recover(this)
+                return
+            }
+            NoticeSync.Result.ACCEPT -> Unit
+        }
         val user = Process.myUserHandle()
-        val active = runCatching { activeNotifications }.getOrNull()
-        if (active == null) retrySnapshot()
         val entries = active.orEmpty().asSequence()
             .filter { it.user == user && it.packageName != packageName }
             .sortedByDescending { it.postTime }

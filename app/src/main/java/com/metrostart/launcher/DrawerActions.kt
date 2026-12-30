@@ -5,7 +5,11 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
-import android.content.pm.ShortcutInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
@@ -14,7 +18,6 @@ import java.util.ArrayDeque
 /** Every request stays in the personal profile. Work apps and clones have
  * different launch identities and must never uninstall the owner's instance. */
 internal class DrawerActions(private val home:HomeActivity, private val options:DrawerOptions) {
-    private val launcher=home.getSystemService(LauncherApps::class.java)!!
     private val removals=ArrayDeque<AppEntry>()
     private fun eligible(e:AppEntry):Boolean {
         if(e.secondary || e.pkg.isEmpty() || e.pkg==home.packageName)return false
@@ -52,16 +55,6 @@ internal class DrawerActions(private val home:HomeActivity, private val options:
     }
     fun clearQueue()=removals.clear()
 
-    private fun shortcuts(e:AppEntry):List<ShortcutInfo> = runCatching {
-        if(!options.enabled("shortcuts")||!launcher.hasShortcutHostPermission())return emptyList()
-        if(e.secondary&&e.activity==null)return emptyList()
-        val user=e.activity?.user?:Process.myUserHandle()
-        val query=LauncherApps.ShortcutQuery().setPackage(e.pkg)
-            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
-        launcher.getShortcuts(query,user).orEmpty().filter{it.isEnabled&&it.shortLabel!=null}
-            .sortedBy{it.rank}.take(5)
-    }.getOrDefault(emptyList())
-
     fun menu(e:AppEntry,anchor:android.view.View,row:android.view.View,select:()->Unit) {
         if(home.pages.appMenu!=null || !anchor.isAttachedToWindow)return
         val owner=home.board.owner(e.id)
@@ -96,15 +89,91 @@ internal class DrawerActions(private val home:HomeActivity, private val options:
         // result can never move a destructive action under a finger.
         if(!options.enabled("shortcuts"))return
         home.io.execute {
-            val found=shortcuts(e)
+            val found=home.appShortcuts(e, icons=false)
             home.runOnUiThread {
                 if(!home.isDestroyed&&home.pages.appMenu===popup)for(shortcut in found) {
-                    add("↗  "+shortcut.shortLabel) {
-                        runCatching{launcher.startShortcut(shortcut,null,null)}
-                            .onFailure {home.toast(tr("此快捷方式已不可用"))}
-                    }
+                    add("↗  "+shortcut.title, shortcut.open)
                 }
             }
+        }
+    }
+}
+
+
+internal class TileShortcut(val title: String, val icon: Drawable?, val open: () -> Unit)
+
+// Run once on the shortcut query worker. Never tint a shared package drawable.
+private fun HomeActivity.shortcutIcon(source: Drawable): Drawable? {
+    val side = dp(28).coerceIn(28, 128)
+    val image = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(side * side)
+    var keepImage = false
+    fun render(icon: Drawable): Drawable? {
+        val art = icon.constantState?.newDrawable(resources)?.mutate() ?: icon
+        val old = art.copyBounds()
+        try {
+            art.setBounds(0, 0, side, side)
+            val canvas = Canvas(image)
+            val bitmap = (art as? BitmapDrawable)?.bitmap
+            if (art is BitmapDrawable && bitmap?.config == Bitmap.Config.HARDWARE) {
+                val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+                try { canvas.drawBitmap(copy, null, art.bounds, art.paint) } finally { copy.recycle() }
+            } else art.draw(canvas)
+        } finally {
+            art.bounds = old
+        }
+        image.getPixels(pixels, 0, side, 0, 0, side, side)
+        return when (ShortcutContrast.prepare(pixels)) {
+            ShortcutContrast.Result.ORIGINAL -> art
+            ShortcutContrast.Result.EMPTY -> null
+            ShortcutContrast.Result.ADJUSTED -> {
+                image.setPixels(pixels, 0, side, 0, 0, side, side)
+                BitmapDrawable(resources, image).also { keepImage = true }
+            }
+        }
+    }
+    try {
+        // If the composite has no contrast, try the foreground on its own.
+        runCatching { render(source) }.getOrNull()?.let { return it }
+        val glyph = (source as? AdaptiveIconDrawable)?.foreground ?: return null
+        image.eraseColor(0)
+        return render(glyph)
+    } finally {
+        if (!keepImage) image.recycle()
+    }
+}
+
+// Use the system-provided identity, including profile and shortcut ID. Never infer an app's private URL.
+private fun HomeActivity.appShortcuts(app: AppEntry, icons: Boolean): List<TileShortcut> = runCatching {
+    val host = getSystemService(LauncherApps::class.java) ?: return emptyList()
+    if (app.pkg.isBlank() || (app.secondary && app.activity == null) || !host.hasShortcutHostPermission())
+        return emptyList()
+    val user = app.activity?.user ?: Process.myUserHandle()
+    val query = LauncherApps.ShortcutQuery().setPackage(app.pkg)
+        .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+    host.getShortcuts(query, user).orEmpty()
+        .filter { it.isEnabled && !it.shortLabel.isNullOrBlank() && it.`package` == app.pkg && it.userHandle == user }
+        .sortedBy { it.rank }.distinctBy { it.id }.take(5).map { shortcut ->
+            val icon = if (icons) runCatching {
+                host.getShortcutIconDrawable(shortcut, resources.displayMetrics.densityDpi)
+                    ?.let { shortcutIcon(it) }?.let { AppSourceIcon.create(it) }
+            }.getOrNull() else null
+            TileShortcut(shortcut.shortLabel.toString(), icon) {
+                runCatching { host.startShortcut(shortcut, null, null) }
+                    .onSuccess { launchedFromHome() }
+                    .onFailure { toast(tr("此快捷方式已不可用")) }
+            }
+        }
+}.getOrDefault(emptyList())
+
+internal fun HomeActivity.tileShortcuts(id: String, done: (List<TileShortcut>) -> Unit) {
+    val entry = catalog.find(id)
+    if (entry == null || !prefs.getBoolean("drawer.shortcuts", true) || io.isShutdown) return done(emptyList())
+    io.execute {
+        val result = appShortcuts(entry, icons = true)
+        runOnUiThread {
+            if (!isDestroyed && !isFinishing && catalog.find(id)?.id == entry.id &&
+                prefs.getBoolean("drawer.shortcuts", true)) done(result)
         }
     }
 }

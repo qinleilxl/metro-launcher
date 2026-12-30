@@ -2,10 +2,11 @@ package com.metrostart.launcher
 
 /** Coordinates refer to the upper left cell. (-1, -1) requests the first free slot. */
 data class Tile(val id: String, val size: String = "m", val x: Int = -1, val y: Int = -1,
-                val members: List<String> = emptyList(), val title: String = "") {
+                val members: List<String> = emptyList(), val title: String = "",
+                val workspace: StagePreset? = null) {
     val folder get() = id.startsWith("folder:")
     val stack get() = id.startsWith("stack:")
-    val simple get() = !folder && !stack && !id.startsWith("widget:")
+    val simple get() = !folder && !stack && !id.startsWith("widget:") && !id.startsWith("workspace:")
     val appTile get() = simple && id.isNotBlank() && id !in nonAppTiles
     private companion object {
         val nonAppTiles = setOf("weather", "note", "battery", "theme")

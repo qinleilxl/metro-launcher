@@ -49,5 +49,70 @@ fun main() {
     pixels[63] = -1
     val bounds = checkNotNull(foregroundBounds(pixels,size))
     check(bounds.top == 0 && bounds.left + bounds.side == size)
-    println("PASS: artwork keys, icon overrides, adaptive background and foreground bounds, cover crops for 36 spans.")
+
+    // Same strip size for unpadded, padded, offset and softly shadowed icons.
+    val sample = IntArray(114 * 114)
+    check(splitIconInk(sample, 114) == null)
+    for (ink in listOf(IconInk(0, 0, 114, 114), IconInk(10, 10, 94, 94),
+        IconInk(4, 16, 94, 94), IconInk(8, 0, 96, 42), IconInk(42, 8, 31, 106))) {
+        for ((shadow, alpha) in listOf(0 to 255, 32 to 255, 0 to 60)) {
+            sample.fill(shadow shl 24)
+            for (y in ink.top until ink.top + ink.height) {
+                val offset = y * 114 + ink.left
+                sample.fill(alpha shl 24, offset, offset + ink.width)
+            }
+            check(splitIconInk(sample, 114) == ink)
+        }
+    }
+    // Placement is independent of whether the plate is solid, gradient or
+    // already clipped to a larger corner radius by the app.
+    val full = ImageFrame(0f, 0f, 64f, 64f)
+    pixels.fill(0)
+    check(legacyIconLayout(pixels, size, full) == null)
+    for (y in 20..51) pixels.fill(-1, y * size + 8, y * size + 40)
+    val padded = checkNotNull(legacyIconLayout(pixels, size, full))
+    check(padded == IconLayout(ImageFrame(-.25f, -.625f, 2f, 2f), listOf(-1)))
+    // Transparent adaptive layers use a viewport extending 25% beyond each edge.
+    val expanded = checkNotNull(legacyIconLayout(pixels, size, ImageFrame(-16f, -16f, 96f, 96f)))
+    check(expanded.frame == ImageFrame(-.75f, -1.125f, 3f, 3f))
+    pixels[20 * size + 8] = 0
+    check(legacyIconLayout(pixels, size, full) == padded)
+    // An anti-aliased edge around solid square artwork must not defeat the mask.
+    pixels.fill(0x99ff0000.toInt())
+    for (y in 1..62) pixels.fill(0xffff0000.toInt(), y * size + 1, y * size + 63)
+    val square = IconLayout(ImageFrame(0f,0f,1f,1f), listOf(0xffff0000.toInt()))
+    check(legacyIconLayout(pixels, size, full) == square)
+    for (y in 0..8) pixels.fill(0, y * size, y * size + 8)
+    check(legacyIconLayout(pixels, size, full) == square)
+
+    for (radius in listOf(0, 4, 14, 24, 32)) {
+        for (y in 0 until size) for (x in 0 until size) {
+            val dx = maxOf(0f, radius - minOf(x, size-1-x) - .5f)
+            val dy = maxOf(0f, radius - minOf(y, size-1-y) - .5f)
+            pixels[y*size+x] = if (dx*dx+dy*dy <= radius*radius) 0xffff0000.toInt() else 0
+        }
+        pixels[32*size+32] = -1
+        check(legacyIconLayout(pixels, size, full) == square)
+        for (i in pixels.indices) if (pixels[i] != 0 && i % size < 32) pixels[i] = 0xff0088cc.toInt()
+        val gradient = checkNotNull(legacyIconLayout(pixels, size, full))
+        check(gradient.frame == square.frame && gradient.rim.first() == gradient.rim.last())
+        check(gradient.rim.toSet() == setOf(0xffff0000.toInt(), 0xff0088cc.toInt()))
+    }
+    // Hollow symbols stay hollow on a contrasting background.
+    for (y in 22..41) pixels.fill(0, y * size + 22, y * size + 42)
+    val hollow = checkNotNull(legacyIconLayout(pixels, size, full))
+    check(hollow.frame.width == .8f && hollow.rim == listOf(-1))
+
+    // Never stretch a wide logo into a square or count its soft shadow as ink.
+    pixels.fill(0x20000000)
+    for (y in 16..47) pixels.fill(-1, y * size, (y + 1) * size)
+    val wide = ImageCrop().frame(200, 100, size, size, fit = true)
+    val logo = checkNotNull(legacyIconLayout(pixels, size, wide))
+    check(logo.rim == listOf(0xff252932.toInt()))
+    check(logo.frame.width == .8f && logo.frame.height == .4f)
+    check(abs(logo.frame.left - .1f) < .001f && abs(logo.frame.top - .3f) < .001f)
+    pixels.fill(0)
+    pixels[32 * size + 32] = -1
+    check(checkNotNull(legacyIconLayout(pixels, size, full)).frame.width <= 4f)
+    println("PASS: artwork keys, icon overrides, legacy icon sizing, adaptive layers, cover crops for 36 spans.")
 }

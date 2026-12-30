@@ -45,6 +45,7 @@ private fun TextView.oneLine() {
 internal class IconGallery(
     private val home: HomeActivity, private val target: AppEntry?,
     private val selected: String? = target?.let { home.catalog.iconChoice(it) },
+    embedded: Boolean = false,
     private val onChoose: ((String?) -> Unit)? = null
 ) : LinearLayout(home) {
     private val catalog = home.catalog
@@ -101,14 +102,14 @@ internal class IconGallery(
     init {
         orientation = VERTICAL
         setBackgroundColor(home.palette.background)
-        pad(13, 0)
+        if (!embedded) pad(13, 0)
         addView(home.row().apply {
-            addView(home.symbol(R.drawable.g_back, tr("返回")).apply {
+            if (!embedded) addView(home.symbol(R.drawable.g_back, tr("返回")).apply {
                 pad(8, 8)
                 press { leave() }
             }, home.dp(43), home.dp(48))
             weight(home.label(if (target == null) tr("图标库") else tr("更换图标"), 31).apply {
-                pad(6, 0)
+                if (!embedded) pad(6, 0)
                 oneLine()
                 setAutoSizeTextTypeUniformWithConfiguration(21, 31, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             })
@@ -185,6 +186,21 @@ internal class IconGallery(
                     }
                 }
             }, FILL, home.dp(48))
+            val size = home.label("", 16, home.accentInk).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                fitLine(11, 16)
+            }
+            fun showSize() { size.text = tr("原始应用图标") + " · " + catalog.appIconScale + "%" }
+            showSize()
+            addView(home.row().apply {
+                addView(home.label(tr("图标大小"), 18).apply { setPadding(0, 0, home.dp(14), 0) })
+                weight(size)
+                addView(home.symbol(R.drawable.g_chev).apply { pad(6, 6) }, home.dp(29), home.dp(29))
+                press {
+                    home.hideKeyboard()
+                    home.appIconSizeDialog { showSize() }
+                }
+            }, FILL, home.dp(48))
             addView(home.label(tr("选择应用，设置自定义图片或分层图标  ›"), 16, home.accentInk).apply {
                 minimumHeight = home.dp(48)
                 press { pickApp(null) }
@@ -234,7 +250,10 @@ internal class IconGallery(
         info.setPadding(0, 0, 0, home.dp(8))
         addView(info, FILL, home.dp(30))
         val gap = home.dp(6)
-        grid.numColumns = ((resources.displayMetrics.widthPixels - home.dp(20)) / home.dp(83)).coerceIn(3, 6)
+        if (embedded) {
+            grid.numColumns = GridView.AUTO_FIT
+            grid.columnWidth = home.dp(82)
+        } else grid.numColumns = ((resources.displayMetrics.widthPixels - home.dp(20)) / home.dp(83)).coerceIn(3, 6)
         grid.horizontalSpacing = gap
         grid.verticalSpacing = gap
         grid.stretchMode = GridView.STRETCH_COLUMN_WIDTH
@@ -295,7 +314,7 @@ internal class IconGallery(
         }
         val preview = home.row().apply {
             pad(18, 12)
-            for ((label, icon) in listOf(tr("原图标") to catalog.originalIcon(app, true), tr("仅前景") to layer)) {
+            for ((label, icon) in listOf(tr("原图标") to catalog.sourceIcon(app, true), tr("仅前景") to layer)) {
                 weight(home.column().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     addView(ImageView(home).apply {

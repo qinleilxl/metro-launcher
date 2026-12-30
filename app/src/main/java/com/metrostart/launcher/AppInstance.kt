@@ -7,6 +7,24 @@ internal object AppInstance {
     fun id(component: String, serial: Long?) =
         if (serial == null) component else "$PREFIX$serial:$component"
     fun secondary(id: String) = id.startsWith(PREFIX)
+    fun serial(id: String): Long? {
+        if (!secondary(id)) return null
+        val part = id.substring(PREFIX.length).substringBefore(':', "")
+        return part.toLongOrNull()?.takeIf { it >= 0 && it.toString() == part }
+    }
+
+    // Resolve the profile separately. Never feed a composite id directly to
+    // ComponentName, or reinterpret an invalid profile as the owner.
+    fun component(id: String): String? {
+        if (id.length !in 3..1024) return null
+        val name = if (secondary(id)) {
+            val serial = serial(id) ?: return null
+            id.removePrefix("$PREFIX$serial:")
+        } else id
+        return name.takeIf { it.indexOf('/') in 1 until it.lastIndex &&
+            it.indexOf('/') == it.lastIndexOf('/') &&
+            it.none { ch -> ch == ':' || ch.isWhitespace() || ch.isISOControl() } }
+    }
     fun packageKey(id: String, resolved: String?): String =
         if (secondary(id)) id.substringBefore('/') else resolved ?: id.substringBefore('/', "")
 }

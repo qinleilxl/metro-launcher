@@ -25,7 +25,7 @@ internal fun Context.shizukuState(): ShizukuState = runCatching {
     }
 }.getOrDefault(ShizukuState.STOPPED)
 
-/** One explicit tap, one permission request, one non-daemon service. All callbacks run on main. */
+/** One explicit tap, one fixed action. All callbacks run on main. */
 internal class NavigationAccess(
     private val context: Context,
     private val action: Action,
@@ -45,10 +45,13 @@ internal class NavigationAccess(
     private val args = Shizuku.UserServiceArgs(ComponentName(context, NavigationGrantService::class.java))
         .tag("metro_nav_${Process.myUid()}").processNameSuffix("metro_nav").daemon(false).version(33)
     private var code = 0
+    private var local = false
     private var bound = false
     private var executing = false
     private var closed = false
-    private val timeout = Runnable { finish(tr("请求超时，请确认 Shizuku 仍在运行后重试。")) }
+    private val timeout = Runnable {
+        finish(if (local) tr("授权服务已断开，请重试。") else tr("请求超时，请确认 Shizuku 仍在运行后重试。"))
+    }
     private val death = Shizuku.OnBinderDeadListener { finish(tr("Shizuku 连接已断开，请重新启动后再试。")) }
     private val result = Shizuku.OnRequestPermissionResultListener { request, answer ->
         if (request == code && current === this && !bound) {
@@ -68,6 +71,13 @@ internal class NavigationAccess(
     }
 
     private fun requestPermission() {
+        if (LocalBridge.available) {
+            local = true
+            bound = true
+            main.removeCallbacks(timeout)
+            main.postDelayed(timeout, 12_000)
+            return execute(null)
+        }
         runCatching {
             // Post callbacks so cleanup never changes SDK listener lists during iteration.
             Shizuku.addBinderDeadListener(death, main)
@@ -106,14 +116,14 @@ internal class NavigationAccess(
         whenFocused { execute(service) }
     }
 
-    private fun execute(service: IBinder) {
+    private fun execute(service: IBinder?) {
         if (current !== this || !bound || executing || closed) return
         if (!safeToRun()) return finish(tr("导航状态已改变，已取消操作。"))
         executing = true
         val request = code
-        thread(name = "MetroShizuku") {
+        thread(name = "MetroNavigation") {
             val success = runCatching {
-                val remote = INavigationGrant.Stub.asInterface(service)
+                val remote = if (local) LocalBridge.navigation() else INavigationGrant.Stub.asInterface(service)
                 when (action) {
                     Action.SET_HOME -> remote.setDefaultHome()
                     Action.GRANT_NAVIGATION -> remote.setGranted(true)
@@ -130,9 +140,10 @@ internal class NavigationAccess(
                     return@post verifyHome()
                 }
                 val requested = action == Action.GRANT_NAVIGATION
-                // Check Android's actual grant. A Shizuku approval alone is insufficient.
+                // Check Android's actual grant even if the service reported success.
                 if (!success || context.hasNavGrant != requested) {
-                    finish(tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。"))
+                    finish(if (local) tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」。")
+                        else tr("系统未确认权限变更。请检查开发者选项中的「USB 调试（安全设置）」及 Shizuku 授权。"))
                 } else if (requested) whenFocused { finish(null) }
                 else finish(null)
             }
@@ -160,9 +171,11 @@ internal class NavigationAccess(
         if (current !== this) return
         current = null
         main.removeCallbacksAndMessages(null)
-        Shizuku.removeRequestPermissionResultListener(result)
-        Shizuku.removeBinderDeadListener(death)
-        if (bound) {
+        if (!local) {
+            Shizuku.removeRequestPermissionResultListener(result)
+            Shizuku.removeBinderDeadListener(death)
+        }
+        if (bound && !local) {
             bound = false
             // Shut down the remote process and clear the SDK's local connection cache.
             runCatching { Shizuku.unbindUserService(args, this, true) }

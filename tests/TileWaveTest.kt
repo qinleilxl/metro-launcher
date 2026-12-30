@@ -117,6 +117,136 @@ private fun variants() {
     p.matrix.forEachIndexed { i, value -> check(value == if (i % 4 == 0) 1f else 0f) }
 }
 
+private fun returnBackdrop() {
+    val accent = 0xff0098df.toInt()
+    val projection = TileWave.Projection(720, 600f, 20, 20, 220)
+    val canvas = TileWave.Backdrop(accent, 1000f, 660f)
+    val tileLuma = .7152f * 152 + .0722f * 223
+    val settled = .66f * tileLuma + .34f * 255
+    var previous = 0
+    // All the original poses, including the completely transparent first
+    // one, should give nearly the same mean luma on an accent-colored grid.
+    for (step in 0..100) {
+        val f = step / 100f
+        val width = projection.setFace(f)
+        val shown = 660f * width * TileWave.opacity(f)
+        if (step == 0) {
+            check(abs(width - cos(Math.toRadians(68.0))) < .0001 && shown == 0f)
+        }
+        val level = canvas.level(shown)
+        check(level in previous..255)
+        val mean = (level * (1000f - shown) + tileLuma * shown) / 1000f
+        check(abs(mean - settled) < .51f)
+        previous = level
+    }
+    check(previous == 255)
+    check(TileWave.Backdrop(accent, 1000f, 100f).level(0f) > canvas.level(0f))
+    check(TileWave.Backdrop(accent, 0f, 0f).level(0f) == 255)
+    check(TileWave.Backdrop(-1, 100f, 90f).level(0f) == 255)
+    val packed = TileWave.Backdrop(0xff000000.toInt(), 100f, 100f)
+    check(packed.level(0f) > 128 && packed.level(100f) == 255)
+}
+
+private fun returnTimeline() {
+    // A delayed handoff must neither rewind the first row nor consume the
+    // rest of the wave. Frame times are absolute, including a skipped vsync.
+    for (total in listOf(143f,268f,404f)) for (duration in listOf(0.25f,1f,4f)) {
+        for (hz in listOf(60,90,120)) for (handoff in listOf(0,80,160,340,900,3000)) {
+            val wave=TileWave.Return(total,(total*duration).toLong(),55_000L)
+            var prev=0f
+            var i=0
+            while (prev<total) {
+                val ms=i++*1000L/hz
+                if(i==6)continue
+                val pos=wave.advance(55_000+ms,visible=ms>=handoff,entered=true)
+                check(pos in prev..total)
+                if(ms<handoff)check(pos<=minOf(TileWave.PREVIEW_LIMIT_MS,total*.25f))
+                else check(!wave.held)
+                check(ms<handoff+total*duration+50)
+                prev=pos
+            }
+        }
+    }
+    for (handoff in listOf(1L,80L,160L,360L,560L,950L)) {
+        val wave=TileWave.Return(404f,404L,0L)
+        check(wave.advance(0,false,false)==0f)
+        val before=wave.advance(handoff-1,false,false)
+        if(handoff>560L)check(wave.held)
+        val at=wave.advance(handoff,true,true)
+        val after=wave.advance(handoff+1,true,true)
+        check(abs((after-at)-(at-before))<.012f)
+        check(wave.advance(handoff+72,false,false)>after)
+        check(wave.advance(handoff+405,false,false)==404f)
+    }
+
+    // Home is visible, but neither focus nor enter-complete arrives. Even
+    // with a missed frame the animation must finish on its own.
+    for (duration in listOf(36L, 100L, 268L, 404L, 1616L)) {
+        val wave=TileWave.Return(404f,duration,55_000L)
+        val deadline=minOf(120L,duration/3)
+        var previous=0f
+        for (ms in 0L..(duration+deadline+17) step 8) {
+            val pos=wave.advance(55_000+ms,visible=true,entered=false)
+            check(!wave.held && pos in previous..404f)
+            previous=pos
+        }
+        check(previous==404f)
+    }
+    val delayed=TileWave.Return(404f,404L,8000L)
+    check(delayed.advance(8240L,true,false)>0f)
+    check(delayed.advance(8644L,true,false)==404f)
+}
+
+private fun gestureReturn() {
+    val handoff = TileWave.GestureReturn()
+    check(!handoff.pause() && !handoff.duplicate(true))
+    handoff.begin()
+    check(!handoff.duplicate(true))
+    check(handoff.pause() && handoff.duplicate(true))
+    check(handoff.resumeDuplicate() && handoff.active && !handoff.endPause())
+    handoff.complete()
+    check(!handoff.pause())
+
+    // Another activity, a real pause or a late intent must still tear down HOME.
+    handoff.begin()
+    check(handoff.pause() && !handoff.duplicate(false))
+    check(handoff.endPause() && !handoff.duplicate(true) && !handoff.endPause())
+    handoff.begin()
+    check(handoff.pause() && handoff.duplicate(true) && handoff.endPause())
+    check(!handoff.resumeDuplicate() && !handoff.active)
+
+    for (duration in listOf(202L, 404L, 808L)) for (delay in listOf(40L, 180L, 760L)) {
+        val wave = TileWave.Return(404f, duration, 6000L)
+        val pose = wave.waitForGesture()
+        check(pose > 0f && pose < 134f)
+        // The window can be reported visible while Quickstep still hides it.
+        check(wave.advance(6000L + delay - 1, true, false) == pose)
+        check(wave.advance(6000L + delay, false, true) == pose)
+        val mid = wave.advance(6000L + delay + duration / 2, true, true)
+        check(mid > pose && mid < 404f && !wave.held)
+        check(wave.advance(6000L + delay + duration, true, true) == 404f)
+    }
+    val missingCallback = TileWave.Return(404f, 404L, 0L)
+    missingCallback.waitForGesture()
+    missingCallback.advance(1001L, true, false)
+    check(missingCallback.advance(1410L, true, false) == 404f)
+}
+
+private fun handoffTouch() {
+    val sent=TileWave.Handoff()
+    // A second tap while launching or one queued before the focus change
+    // must not open another app. A fresh DOWN after the handoff is usable.
+    check(!sent.acceptsDown(100L))
+    sent.lostFocus(200L)
+    check(!sent.acceptsDown(199L))
+    check(sent.acceptsDown(201L))
+    sent.lostFocus(300L)
+    check(!sent.acceptsDown(250L))
+    sent.paused=true
+    check(!sent.acceptsDown(301L))
+    check(!TileWave.Handoff().acceptsDown(302L))
+}
+
 private fun speeds() {
     for (system in listOf(.5f, 1f, 2f, 5f, 10f)) {
         check(TileWave.duration(400, system, true, 200, 100) == 400L)
@@ -133,6 +263,10 @@ fun main() {
     projection()
     variants()
     speeds()
+    returnBackdrop()
+    returnTimeline()
+    gestureReturn()
+    handoffTouch()
     check(TileWave.PREVIEW_LIMIT_MS < TileWave.plan(listOf(cell(0,0)),false).single().duration*.3f)
     check(TileWave.opacity(0f)==0f && TileWave.opacity(1f)==1f)
     for (n in 1..100) {

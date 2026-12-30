@@ -96,7 +96,7 @@ private class MotionSample(private val home: HomeActivity) : FrameLayout(home) {
     }
 }
 
-internal fun HomeActivity.motionSettings() {
+internal fun HomeActivity.motionSettings(): MetroPanel {
     val screen = MetroPanel(this, tr("动画"))
     val head = screen.bar
     val scroll = screen.scroll
@@ -165,8 +165,7 @@ internal fun HomeActivity.motionSettings() {
         val line = row().apply {
             minimumHeight = dp(54)
             weight(label(name, 18))
-            desc.maxWidth = (resources.displayMetrics.widthPixels * .48f).toInt()
-            addView(desc, AUTO, AUTO)
+            weight(desc)
             addView(symbol(R.drawable.g_chev), dp(17), dp(17))
             press { action(desc) }
         }
@@ -197,7 +196,7 @@ internal fun HomeActivity.motionSettings() {
         }
     }
 
-    screen.heading(tr("过渡效果"))
+    val transitions=screen.heading(tr("过渡效果"))
     toggle(tr("打开应用时播放动画"), "launchFlip")
     style(tr("应用启动"), "launchStyle", launchStyles, 0)
     toggle(tr("返回桌面时播放动画"), "returnFlip")
@@ -220,7 +219,7 @@ internal fun HomeActivity.motionSettings() {
     speed(tr("页面切换"), "pageSpeed", 2)
     screen.info(tr("分项速度在整体速度上生效，滚动速度保持不变。"))
 
-    screen.heading(tr("磁贴"))
+    val tileMotion=screen.heading(tr("磁贴"))
     field(tr("动态磁贴动画"), liveStyles[prefs.getString("liveStyle", "flip")] ?: tr("翻转")) { desc ->
         livePicker(prefs.getString("liveStyle", "flip") ?: "flip") { next ->
             prefs.edit().putString("liveStyle", next).apply()
@@ -233,5 +232,6 @@ internal fun HomeActivity.motionSettings() {
     toggle(tr("编辑时轻微摆动"), "editShake")
     toggle(tr("音乐封面动画"), "musicMotion") { invalidateFaces() }
     toggle(tr("天气动画"), "weatherMotion") { invalidateFaces() }
-    showPage(screen)
+    screen.columnsFrom(transitions,tileMotion)
+    return screen
 }

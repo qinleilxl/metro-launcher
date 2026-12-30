@@ -7,7 +7,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -149,6 +148,7 @@ internal class FolderPanel(
     }
 
     private fun select(id: String?) {
+        if (page == null) board.dismissTileMenu(fast = id != null)
         if (id != null && !editing) {
             driftStart = SystemClock.uptimeMillis()
             driftSecond = if (!home.reducedMotion() && home.prefs.getBoolean("editShake", true))
@@ -189,7 +189,10 @@ internal class FolderPanel(
         val grid = FolderCells(order.size, lanes, horizontal, minColumns)
         columns = grid.columns
         val w = if (horizontal) (columns * pitch).roundToInt() - gap + bodyLeft * 2 else cross
-        val h = if (horizontal) cross else headerHeight + (grid.rows * pitch).roundToInt() - gap + dp(12)
+        // Make room when the folder opens so a hold never moves the source
+        // under the finger, even for a single row at the bottom of Start.
+        val body = (grid.rows * pitch).roundToInt() - gap + dp(12)
+        val h = if (horizontal) cross else headerHeight + maxOf(body, dp(TileWindowRing.FOLDER_BODY_DP))
         measure(spec(w), spec(h))
     }
 
@@ -402,15 +405,19 @@ internal class FolderPanel(
         private var startX = 0f
         private var startY = 0f
         private var tracking = false
-        private var held = false
+        private val held get() = hold.held
         private var pressMode = TilePress.NORMAL
         private var initialScroll = 0
         private val scrollOffset get() = page?.scroll?.scrollY ?: board.offset
         var grabX = 0f
         var grabY = 0f
-        private val hold = Runnable {
-            if (tracking && !held && isShown && hasWindowFocus() && initialScroll == scrollOffset &&
-                pressMode == TilePress.begin(editing, selected == idKey)) performLongClick()
+        private val hold = TileHold(this, valid = { afterPreview ->
+            tracking && dragged == null && initialScroll == scrollOffset &&
+                pressMode == TilePress.begin(editing, selected == idKey) &&
+                (!afterPreview || board.hasTileMenu(this))
+        }) {
+            tilted = false
+            page == null && !editing && board.showTileMenu(this, idKey)
         }
 
         init {
@@ -419,16 +426,13 @@ internal class FolderPanel(
             addView(face, LayoutParams(FILL, FILL))
             setOnClickListener {
                 when {
-                    selected == idKey -> select(null)
+                    editing && (page == null || selected == idKey) -> select(null)
                     editing -> select(idKey)
                     else -> home.open(idKey, fromTile = true)
                 }
             }
             setOnLongClickListener {
-                held = true
                 tilted = false
-                parent?.requestDisallowInterceptTouchEvent(true)
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 select(idKey)
                 true
             }
@@ -450,7 +454,7 @@ internal class FolderPanel(
                 MotionEvent.ACTION_DOWN -> {
                     if (dragged != null) return false
                     tracking = true
-                    held = false
+                    hold.cancel()
                     startX = event.rawX
                     startY = event.rawY
                     grabX = event.x
@@ -458,7 +462,7 @@ internal class FolderPanel(
                     initialScroll = scrollOffset
                     pressMode = TilePress.begin(editing, selected == idKey)
                     if (pressMode.capturesDown) parent.requestDisallowInterceptTouchEvent(true)
-                    val delay = pressMode.delay(ViewConfiguration.getLongPressTimeout().toLong().coerceIn(350L, 500L))
+                    val delay = pressMode.delay(TilePress.firstDelay(ViewConfiguration.getLongPressTimeout()))
                     handler.postAtTime(hold, event.downTime + delay)
                     if (!editing && !home.reducedMotion()) {
                         sink.begin(event.downTime, delay)
@@ -473,12 +477,14 @@ internal class FolderPanel(
                     if (moved && dragged == null) {
                         removeCallbacks(hold)
                         if (!pressMode.canDrag(held) || selected != idKey) {
+                            if (held && page == null) board.dismissPreview()
                             clearTouch()
                             return true
                         }
                         sink.release(SystemClock.uptimeMillis(), home.liveMotionDuration(140))
                         animate().cancel()
                         dragged = this
+                        if (page == null) board.dismissTileMenu(fast = true)
                         controls()
                         lastTick = SystemClock.uptimeMillis()
                         postOnAnimation(edgeScroll)
@@ -487,7 +493,7 @@ internal class FolderPanel(
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!tracking) return true
-                    val tap = pressMode.canTap(held) && dragged == null &&
+                    val tap = pressMode.canTap(held, exitOnNeighbour = page == null) && dragged == null &&
                         pressMode == TilePress.begin(editing, selected == idKey) &&
                         max(abs(event.rawX - startX), abs(event.rawY - startY)) <= slop
                     if (dragged === this) {
@@ -498,6 +504,7 @@ internal class FolderPanel(
                     if (tap) performClick()
                 }
                 MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (held && page == null) board.dismissPreview()
                     cancelDrag()
                     clearTouch()
                 }
@@ -506,7 +513,7 @@ internal class FolderPanel(
         }
 
         private fun clearTouch(lift: Boolean = false) {
-            removeCallbacks(hold)
+            hold.cancel()
             tracking = false
             tilted = false
             if (lift && sink.active) sink.release(SystemClock.uptimeMillis(), home.liveMotionDuration(175))
@@ -522,6 +529,7 @@ internal class FolderPanel(
 
         override fun onDetachedFromWindow() {
             clearTouch()
+            if (board.hasTileMenu(this)) board.dismissTileMenu(fast = true)
             super.onDetachedFromWindow()
         }
 

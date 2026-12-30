@@ -35,7 +35,7 @@ mkdir -p build
 OUT="$(mktemp -d "$PWD/build/tmp.XXXXXXXX")"
 mkdir -p "$OUT/gen" "$OUT/r" "$OUT/dex" "$OUT/sdk"
 (cd libs && shasum -a 256 -c SHA256SUMS)
-LIBS=(libs/annotation-1.3.0.jar)
+LIBS=(libs/annotation-1.3.0.jar libs/bc*-jdk15to18-1.84.jar)
 for aar in libs/shizuku-*.aar; do
     jarfile="$OUT/sdk/$(basename "$aar" .aar).jar"
     unzip -p "$aar" classes.jar > "$jarfile"
@@ -44,8 +44,16 @@ done
 CLASSPATH_EXTRA="$(IFS=:; echo "${LIBS[*]}")"
 "$BT/aapt2" compile --dir "$SRC/res" -o "$OUT/res.zip"
 "$BT/aapt2" link "${LINK_ARGS[@]}" -A "$SRC/assets" -I "$SDK" --java "$OUT/gen" -o "$OUT/metro.apk" "$OUT/res.zip"
-"$BT/aidl" -I"$SRC/aidl" -o"$OUT/gen" "$SRC/aidl/com/metrostart/launcher/INavigationGrant.aidl"
+for source in "$SRC/aidl/com/metrostart/launcher/"*.aidl; do
+    "$BT/aidl" -p"${SDK%/*}/framework.aidl" -I"$SRC/aidl" -o"$OUT/gen" "$source"
+done
 javac -Xlint:-options --release 8 -classpath "$SDK" -d "$OUT/r" "$OUT/gen/com/metrostart/launcher/"*.java
+# Use only the library sources from the pinned upstream archive. Keep our small
+# transport/lifecycle changes reviewable separately from the dependency.
+unzip -q libs/libadb-android-bc-b6c301d.zip '*/libadb/src/main/java/*' -d "$OUT/sdk"
+ADB_SRC=("$OUT"/sdk/libadb-*/libadb/src/main/java)
+patch -s -p1 -d "$ADB_SRC/io/github/muntashirakon/adb" < libs/libadb-metro.patch
+find "$ADB_SRC" -name '*.java' -print0 | xargs -0 javac -Xlint:-options --release 8 -classpath "$SDK:$CLASSPATH_EXTRA" -d "$OUT/r"
 "$KOTLIN_HOME/bin/kotlinc" -Xjdk-release=8 -classpath "$SDK:$OUT/r:$CLASSPATH_EXTRA" "$SRC/java" -d "$OUT/metro.jar"
 jar cf "$OUT/res.jar" -C "$OUT/r" .
 R8_JAR="${R8_JAR:-/Applications/Android Studio.app/Contents/plugins/android/lib/r8.jar}"

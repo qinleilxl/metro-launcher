@@ -1,6 +1,21 @@
 package com.metrostart.launcher
 
 fun main() {
+    val gate = HomeReturnGate()
+    check(!gate.arrived(false, 0))
+    check(gate.arrived(true, 100))
+    check(!gate.arrived(true, 2000)) // More callbacks for the same stock task.
+    check(!gate.arrived(false, 2100))
+    check(gate.arrived(true, 2200))
+    check(!gate.arrived(false, 2300))
+    check(!gate.arrived(true, 2350)) // A ROM that immediately bounces back.
+    check(!gate.arrived(true, 4000))
+    check(!gate.arrived(false, 4100))
+    check(gate.arrived(true, 4200))
+    for ((time,expected) in listOf(4700L to true,5200L to true,5700L to false,6900L to true)) {
+        check(!gate.arrived(false, time - 100))
+        check(gate.arrived(true, time) == expected)
+    }
     var tested = 0
     for (role in listOf(true, false, null)) for (target in HomeTarget.entries) {
         val status = HomeStatus(role, target)

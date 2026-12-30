@@ -98,7 +98,8 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                 (line.getChildAt(0) as AppIconView).apply {
                     when{
                         app!=null->bindApp(app,config.iconStyle,faceIds[home.catalog.pinKey(app.id)] ?: app.id)
-                        item.work!=null->bind(runCatching{item.work.getBadgedIcon(resources.displayMetrics.densityDpi)}.getOrNull(),config.iconStyle==2)
+                        item.work!=null->bind(home.catalog.profileIcon(item.work,
+                            if(config.iconStyle==2)100 else home.catalog.appIconScale),config.iconStyle==2)
                         else->bind(home.getDrawable(item.icon))
                     }
                 }
@@ -510,8 +511,10 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
         // until a query is entered. A search opened explicitly stays a search.
         if(searching||query.isNotEmpty()) {
             categoryStrip.visibility=GONE
+            val weatherSearch=SamsungWeather.matches(query)
             val matching=when{
                 query.isNotEmpty()->names.filter{app->app.title.contains(query,true)||app.sort.contains(query,true)||
+                    weatherSearch&&app.pkg==SamsungWeather.PACKAGE||
                     app.pkg.contains(query,true)||app.secondary&&tr("分身").contains(query,true)}
                 !multi&&!config.enabled("showAll")->if(config.show(DrawerSection.USED))history()else emptyList()
                 else->names
@@ -522,6 +525,12 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
             if(matching.isNotEmpty()&&(settings.isNotEmpty()||work.isNotEmpty()||contacts.isNotEmpty()))rows.add(Row(tr("应用")))
             if(matching.isNotEmpty()&&!multi&&query.isEmpty()&&!config.enabled("showAll"))rows.add(Row(tr("最近使用")))
             appendApps(matching)
+            if(!multi&&weatherSearch&&home.catalog.samsungWeatherWidgetsOnly){
+                rows.add(Row(SamsungWeather.widgetTitle,icon=R.drawable.g_widget,open={
+                    home.hideKeyboard()
+                    home.chooseWidgetsFor(SamsungWeather.PACKAGE)
+                }))
+            }
             if(work.isNotEmpty()){rows.add(Row(tr("工作应用")));rows.addAll(work)}
             if(settings.isNotEmpty()){
                 rows.add(Row(tr("桌面设置")))
@@ -692,7 +701,8 @@ internal class AppsPane(private val home:HomeActivity):LinearLayout(home) {
                     launcher.getActivityList(null,profile).map { info ->
                         val c=info.componentName
                         Row(info.label.toString(),work=info,open={
-                            runCatching{launcher.startMainActivity(c,profile,null,null)}.onFailure{home.toast(tr("工作应用不可用"))}
+                            runCatching{launcher.startMainActivity(c,profile,null,null)}
+                                .onSuccess { home.launchedFromHome() }.onFailure{home.toast(tr("工作应用不可用"))}
                         },details={
                             runCatching{launcher.startAppDetailsActivity(c,profile,null,null)}.onFailure{home.toast(tr("工作应用信息不可用"))}
                         })

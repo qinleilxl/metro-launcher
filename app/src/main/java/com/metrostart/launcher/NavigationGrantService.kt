@@ -1,13 +1,16 @@
 package com.metrostart.launcher
 
 import android.content.Context
+import android.os.Process
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-/** Created only by Shizuku v13+ in a short-lived process. No exported Android service. */
-class NavigationGrantService(context: Context) : INavigationGrant.Stub() {
+/** Only fixed operations for Metro itself. No exported Android service. */
+class NavigationGrantService @JvmOverloads constructor(
+    context: Context, private val shared: Boolean = false
+) : INavigationGrant.Stub() {
     private val ownerUid = context.applicationInfo.uid
-    // Shizuku constructs the package context for the calling Android user.
+    // Both backends construct the package context for the calling Android user.
     private val user = (ownerUid / 100000).toString()
     private val xiaomi = context.compatibleOS
 
@@ -40,7 +43,9 @@ class NavigationGrantService(context: Context) : INavigationGrant.Stub() {
         }.getOrDefault(false)
     }
 
-    override fun destroy() = exitProcess(0)
+    override fun destroy() {
+        if (!shared && (getCallingUid() == ownerUid || getCallingUid() == Process.myUid())) exitProcess(0)
+    }
 
     private companion object {
         const val PACKAGE = "com.metrostart.launcher"
