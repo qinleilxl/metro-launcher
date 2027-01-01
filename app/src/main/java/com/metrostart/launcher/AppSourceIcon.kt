@@ -37,11 +37,11 @@ private fun measureIcon(source: Drawable, viewport: IconLayout?): IconLayout? {
     }
 }
 
-/** All app artwork uses the same outer shape, independently of where it is drawn. */
+/** Round native icon plates while preserving the silhouette of transparent artwork. */
 internal class AppSourceIcon private constructor(
     source: Drawable, val percent: Int, private val layout: IconLayout?
 ) : DrawableWrapper(source) {
-    private val mask = Path()
+    private val mask = if (layout?.hasPlate == true) Path() else null
     // Keep the contour visible when a white (or black) plate blends into the list.
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -69,10 +69,10 @@ internal class AppSourceIcon private constructor(
         val side = minOf(bounds.width(), bounds.height()).toFloat()
         val x = bounds.exactCenterX() - side / 2
         val y = bounds.exactCenterY() - side / 2
-        val radius = side * .12f
-        // The outer half of the stroke is clipped by the same mask.
-        edge.strokeWidth = 2f * maxOf(1f, side * .012f)
-        mask.apply {
+        mask?.apply {
+            val radius = side * .12f
+            // The outer half of the stroke is clipped by the same mask.
+            edge.strokeWidth = 2f * maxOf(1f, side * .012f)
             rewind()
             addRoundRect(x, y, x + side, y + side, radius, radius, Path.Direction.CW)
         }
@@ -91,13 +91,13 @@ internal class AppSourceIcon private constructor(
             canvas.saveLayerAlpha(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), iconAlpha)
         }
         try {
-            if (layout != null) canvas.clipPath(mask)
+            if (mask != null) canvas.clipPath(mask) else if (layout != null) canvas.clipRect(bounds)
             backing?.let {
                 it.colorFilter = drawable?.colorFilter
                 canvas.drawRect(bounds, it)
             }
             super.draw(canvas)
-            if (layout != null) canvas.drawPath(mask, edge)
+            if (mask != null) canvas.drawPath(mask, edge)
         } finally {
             canvas.restoreToCount(save)
         }

@@ -98,17 +98,30 @@ fun main() {
         check(gradient.frame == square.frame && gradient.rim.first() == gradient.rim.last())
         check(gradient.rim.toSet() == setOf(0xffff0000.toInt(), 0xff0088cc.toInt()))
     }
-    // Hollow symbols stay hollow on a contrasting background.
+    // Hollow symbols have neither a corner fill nor a plate outline.
     for (y in 22..41) pixels.fill(0, y * size + 22, y * size + 42)
     val hollow = checkNotNull(legacyIconLayout(pixels, size, full))
-    check(hollow.frame.width == .8f && hollow.rim == listOf(-1))
+    check(hollow.frame.width == .8f && hollow.rim.isEmpty() && !hollow.hasPlate)
+    check(IconLayout().hasPlate && square.hasPlate)
+
+    // A transparent adaptive background must not add a dark or light box to a glyph.
+    val viewport = ImageFrame(-16f, -16f, 96f, 96f)
+    for (ink in listOf(-1, 0xff000000.toInt(), 0x80ffffff.toInt())) {
+        pixels.fill(0)
+        for (y in 8..55) for (x in 8..55) {
+            if (x !in 16..47 || y !in 16..47) pixels[y * size + x] = ink
+        }
+        val glyph = checkNotNull(legacyIconLayout(pixels, size, viewport))
+        check(!glyph.hasPlate && glyph.rim.isEmpty())
+        check(glyph.frame == ImageFrame(-.3f, -.3f, 1.6f, 1.6f))
+    }
 
     // Never stretch a wide logo into a square or count its soft shadow as ink.
     pixels.fill(0x20000000)
     for (y in 16..47) pixels.fill(-1, y * size, (y + 1) * size)
     val wide = ImageCrop().frame(200, 100, size, size, fit = true)
     val logo = checkNotNull(legacyIconLayout(pixels, size, wide))
-    check(logo.rim == listOf(0xff252932.toInt()))
+    check(!logo.hasPlate && logo.rim.isEmpty())
     check(logo.frame.width == .8f && logo.frame.height == .4f)
     check(abs(logo.frame.left - .1f) < .001f && abs(logo.frame.top - .3f) < .001f)
     pixels.fill(0)

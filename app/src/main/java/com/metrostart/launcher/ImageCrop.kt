@@ -70,7 +70,9 @@ internal fun splitIconInk(pixels: IntArray, size: Int) =
  * colors into the corners that are already transparent in a legacy bitmap. */
 internal data class IconLayout(
     val frame: ImageFrame = ImageFrame(0f, 0f, 1f, 1f),
-    val rim: List<Int> = emptyList()
+    val rim: List<Int> = emptyList(),
+    // Fully opaque icons have a plate even when no corner fill is needed.
+    val hasPlate: Boolean = true
 )
 
 private fun IconInk.rimColors(pixels: IntArray, size: Int): List<Int>? {
@@ -112,21 +114,11 @@ internal fun legacyIconLayout(pixels: IntArray, size: Int, source: ImageFrame): 
     )
     ink.rimColors(pixels, size)?.let { return IconLayout(frame, it) }
 
-    // Protect freestanding artwork with padding on a contrasting backplate.
-    var light = 0L
-    var weight = 0L
-    for (color in pixels) {
-        val alpha = color ushr 24
-        if (alpha < 8) continue
-        val luma = (54 * (color ushr 16 and 255) + 183 * (color ushr 8 and 255) + 19 * (color and 255)) ushr 8
-        light += luma * alpha
-        weight += alpha
-    }
-    val base = if (light > weight * 145) 0xff252932.toInt() else 0xffffffff.toInt()
+    // Keep freestanding glyphs at their existing size and let the tile show through.
     val scale = .8f
     val inset = (1 - scale) / 2
     return IconLayout(ImageFrame(inset + frame.left * scale, inset + frame.top * scale,
-        frame.width * scale, frame.height * scale), listOf(base))
+        frame.width * scale, frame.height * scale), hasPlate = false)
 }
 
 internal fun foregroundBounds(pixels: IntArray, size: Int): IconBounds? {
