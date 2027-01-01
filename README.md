@@ -8,20 +8,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.168/Metro-Launcher-0.3.168.apk"><img src="docs/images/download.svg" width="220" alt="下载 Metro Launcher 0.3.168 正式版 APK" /></a>
+  <a href="https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.171/Metro-Launcher-0.3.171.apk"><img src="docs/images/download.svg" width="220" alt="下载 Metro Launcher 0.3.171 正式版 APK" /></a>
 </p>
 
 <p align="center">
-  <a href="docs/guide.md"><strong>使用指南</strong></a> · <a href="docs/CHANGELOG.md">更新日志</a> · <a href="https://github.com/qinleilxl/metro-launcher/releases">历史版本</a> · <a href="https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.168/Metro-Launcher-0.3.168.apk.sha256">校验文件</a>
+  <a href="docs/guide.md"><strong>使用指南</strong></a> · <a href="docs/CHANGELOG.md">更新日志</a> · <a href="https://github.com/qinleilxl/metro-launcher/releases">历史版本</a> · <a href="https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.171/Metro-Launcher-0.3.171.apk.sha256">校验文件</a>
 </p>
 
-## 0.3.168 版本更新
+## 0.3.171 版本更新
 
-- **新增**　长按磁贴就能开分屏或小窗。工作台最多容纳 8 个应用，常用组合可以固定成一块磁贴。
-- **优化**　平板横屏设置改为双栏，桌面底部按钮可自动隐藏。应用原图标支持批量调整大小。
-- **修复**　解决了部分设备上磁贴通知和音乐控制停止更新的问题，改善了 OPPO 上滑返回和三星天气的兼容性。
+- **修复**　部分透明图标会多出一块黑底或白底。现在图标的透明区域会透出磁贴背景，图案大小和位置保持不变。
 
-[查看完整更新日志与安装说明 →](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.168)
+[查看完整更新日志与安装说明 →](https://github.com/qinleilxl/metro-launcher/releases/tag/v0.3.171)
 
 ## 从一块磁贴开始
 
@@ -87,7 +85,7 @@
 
 ## 安装与帮助
 
-1. [下载正式版 APK](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.168/Metro-Launcher-0.3.168.apk) 安装。已有官方版本可直接覆盖升级。若用 Metro 隐藏了三键导航，建议先恢复三键。
+1. [下载正式版 APK](https://github.com/qinleilxl/metro-launcher/releases/download/v0.3.171/Metro-Launcher-0.3.171.apk) 安装。已有官方版本可直接覆盖升级。若用 Metro 隐藏了三键导航，建议先恢复三键。
 2. 可以先试用，满意后再设为默认桌面。点桌面底部的齿轮，进入「[默认桌面](docs/guide.md#设置默认桌面)」。横屏时先上滑唤出底部按钮。
 3. 在「桌面设置 → 语言」切换语言。简体中文和英语已内置，繁体中文、意大利语、法语、德语、巴西葡萄牙语和俄语可[按需下载](https://github.com/qinleilxl/metro-launcher/releases/tag/languages-v11)。
 
