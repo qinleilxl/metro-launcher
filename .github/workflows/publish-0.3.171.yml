@@ -1,0 +1,49 @@
+name: Publish Metro Launcher 0.3.171
+on:
+  push:
+    branches: [publish/v0.3.171-6dc24e1]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'qinleilxl/metro-launcher' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release commit, APK and notes
+        working-directory: release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'v0.3.171^{commit}')" = '6dc24e13cd63dace2d8dd36fa3393a7ca9414021'
+          test "$(git rev-parse HEAD^)" = "$(git rev-parse 'v0.3.171^{commit}')"
+          echo 'db51305611f63b55474cdc7889c6fa6b3489f32df35b1eed9761092a7ed1f49f  Metro-Launcher-0.3.171.apk.sha256' | sha256sum -c -
+          echo '9f1a95744d344ca83a964c10a39198f5c3852be614353576677bd462f41a4115  release-notes.md' | sha256sum -c -
+          sha256sum -c Metro-Launcher-0.3.171.apk.sha256
+      - name: Publish the signed APK and checksum
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: qinleilxl/metro-launcher
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/qinleilxl/metro-launcher/releases/latest --jq .tag_name)" = v0.3.168
+          gh release create v0.3.171 --verify-tag --latest \
+            --title 'Metro Launcher 0.3.171' --notes-file release-notes.md \
+            Metro-Launcher-0.3.171.apk Metro-Launcher-0.3.171.apk.sha256
+      - name: Verify latest release and compare downloads
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: qinleilxl/metro-launcher
+        run: |
+          set -euo pipefail
+          gh release view v0.3.171 --json url,isDraft,isPrerelease,assets | jq -e 'select(.isDraft == false and .isPrerelease == false and (.assets | length == 2)) | .url'
+          gh release download v0.3.171 -D downloaded
+          for f in Metro-Launcher-0.3.171.apk Metro-Launcher-0.3.171.apk.sha256; do
+            cmp "$f" "downloaded/$f"
+          done
+          test "$(gh api repos/qinleilxl/metro-launcher/releases/latest --jq .tag_name)" = v0.3.171
